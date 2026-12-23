@@ -12,7 +12,8 @@ internal static class GeneratorPoParser
       string filePath,
       string text,
       string fallbackLocaleNormalized,
-      CancellationToken cancellationToken)
+      CancellationToken cancellationToken,
+      bool preferHeaderLanguage = false)
    {
       var entries = new List<ParsedCatalogEntrySpec>();
       var seenKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -142,7 +143,7 @@ internal static class GeneratorPoParser
             continue;
          }
 
-         if (line.StartsWith("msgctxt", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgctxt"))
          {
             if (msgId is not null && (msgStr is not null || msgStrPlurals is not null))
             {
@@ -166,7 +167,7 @@ internal static class GeneratorPoParser
             continue;
          }
 
-         if (line.StartsWith("msgid_plural", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgid_plural"))
          {
             activeField = ActiveField.MsgIdPlural;
 
@@ -179,7 +180,7 @@ internal static class GeneratorPoParser
             continue;
          }
 
-         if (line.StartsWith("msgid", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgid"))
          {
             if (msgId is not null && (msgStr is not null || msgStrPlurals is not null))
             {
@@ -230,7 +231,7 @@ internal static class GeneratorPoParser
             continue;
          }
 
-         if (line.StartsWith("msgstr", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgstr"))
          {
             activeField = ActiveField.MsgStr;
 
@@ -280,9 +281,11 @@ internal static class GeneratorPoParser
                else
                {
                   var desc = commentBuilder is { Length: > 0 } ? commentBuilder.ToString() : null;
-                  var effectiveLocale = !string.IsNullOrEmpty(fallbackLocaleNormalized)
-                     ? fallbackLocaleNormalized
-                     : (!string.IsNullOrEmpty(headerLanguage) ? headerLanguage!.ToLowerInvariant().Replace('_', '-') : "en");
+                  var effectiveLocale = preferHeaderLanguage && !string.IsNullOrEmpty(headerLanguage)
+                     ? headerLanguage!.ToLowerInvariant().Replace('_', '-')
+                     : (!string.IsNullOrEmpty(fallbackLocaleNormalized)
+                        ? fallbackLocaleNormalized
+                        : (!string.IsNullOrEmpty(headerLanguage) ? headerLanguage!.ToLowerInvariant().Replace('_', '-') : "en"));
 
                   string template;
 
@@ -293,17 +296,29 @@ internal static class GeneratorPoParser
                      var hasOther = false;
                      string? fallbackValue = null;
 
-                     foreach (var pair in msgStrPlurals.OrderBy(static p => p.Key))
+                     var slots = new int[msgStrPlurals.Count];
+                     var slotIndex = 0;
+
+                     foreach (var slotKey in msgStrPlurals.Keys)
                      {
-                        var cat = GeneratorLocaleHelper.MapGettextPluralIndexToCategory(effectiveLocale, pair.Key, msgStrPlurals.Count);
+                        slots[slotIndex++] = slotKey;
+                     }
+
+                     Array.Sort(slots);
+
+                     for (var s = 0; s < slots.Length; s++)
+                     {
+                        var slotKey = slots[s];
+                        var slotValue = msgStrPlurals[slotKey];
+                        var cat = GeneratorLocaleHelper.MapGettextPluralIndexToCategory(effectiveLocale, slotKey, slots.Length);
 
                         if (cat == "other")
                         {
                            hasOther = true;
                         }
 
-                        fallbackValue ??= pair.Value;
-                        sb.Append(' ').Append(cat).Append('{').Append(pair.Value).Append('}');
+                        fallbackValue ??= slotValue;
+                        sb.Append(' ').Append(cat).Append('{').Append(slotValue).Append('}');
                      }
 
                      if (!hasOther)
@@ -406,6 +421,11 @@ internal static class GeneratorPoParser
       value = sb.ToString();
       return true;
    }
+
+   private static bool IsPoDirective(string line, string keyword)
+      => line.StartsWith(keyword, StringComparison.Ordinal)
+         && line.Length > keyword.Length
+         && (char.IsWhiteSpace(line[keyword.Length]) || line[keyword.Length] == '"');
 
    private enum ActiveField : byte
    {

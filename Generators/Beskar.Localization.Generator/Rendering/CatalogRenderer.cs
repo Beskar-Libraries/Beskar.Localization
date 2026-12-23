@@ -11,7 +11,10 @@ internal sealed class CatalogRenderer(
    SourceProductionContext context,
    CompiledCatalogSpec spec) : CodeRenderer(context)
 {
+   private static readonly char[] XmlEscapeChars = ['&', '<', '>', '\r', '\n'];
+
    private readonly CompiledCatalogSpec _spec = spec;
+   private readonly StringBuilder _scratch = new(128);
    private int _tempVarCounter;
 
    protected override string Render()
@@ -43,17 +46,20 @@ internal sealed class CatalogRenderer(
       for (var i = 0; i < containingTypes.Length; i++)
       {
          var ct = containingTypes[i];
-         writer.WriteLineInterpolated($"{ct.Accessibility} partial {ct.Keyword} {ct.Name}");
+         var ro = ct.IsReadOnly ? " readonly" : string.Empty;
+         writer.WriteLineInterpolated($"{ct.Accessibility}{ro} partial {ct.Keyword} {ct.Name}");
          writer.OpenBody();
       }
 
+      var declRo = decl.IsReadOnly ? " readonly" : string.Empty;
+
       if (decl.EmitDynamicLookup)
       {
-         writer.WriteLineInterpolated($"{decl.Accessibility} partial {decl.TypeKeyword} {decl.TypeName} : global::Beskar.Localization.Contracts.Interfaces.ILocalizationCatalog");
+         writer.WriteLineInterpolated($"{decl.Accessibility}{declRo} partial {decl.TypeKeyword} {decl.TypeName} : global::Beskar.Localization.Contracts.Interfaces.ILocalizationCatalog");
       }
       else
       {
-         writer.WriteLineInterpolated($"{decl.Accessibility} partial {decl.TypeKeyword} {decl.TypeName}");
+         writer.WriteLineInterpolated($"{decl.Accessibility}{declRo} partial {decl.TypeKeyword} {decl.TypeName}");
       }
 
       writer.OpenBody();
@@ -153,7 +159,7 @@ internal sealed class CatalogRenderer(
       for (var i = 0; i < locales.Length; i++)
       {
          var comma = i < locales.Length - 1 ? "," : string.Empty;
-         writer.WriteLineInterpolated($"global::Beskar.Localization.Contracts.Models.LocaleTag.Parse({EscapeCSharpString(locales[i].CanonicalTag)}){comma}");
+         writer.WriteLineInterpolated($"global::Beskar.Localization.Contracts.Models.LocaleTag.Parse({EscapeCSharpString(locales[i].CanonicalTag)}, global::System.Globalization.CultureInfo.InvariantCulture){comma}");
       }
 
       writer.DownIndent();
@@ -215,7 +221,7 @@ internal sealed class CatalogRenderer(
 
             chainSb.Append("global::Beskar.Localization.Contracts.Models.LocaleTag.Parse(");
             chainSb.Append(EscapeCSharpString(chainItems[c]));
-            chainSb.Append(')');
+            chainSb.Append(", global::System.Globalization.CultureInfo.InvariantCulture)");
          }
 
          chainSb.Append(']');
@@ -418,16 +424,16 @@ internal sealed class CatalogRenderer(
          }
          else
          {
-            writer.WriteLine("var buffer = global::Beskar.Localization.Formatting.CharBufferWriterPool.Rent();");
+            writer.WriteLine("var __buffer = global::Beskar.Localization.Formatting.CharBufferWriterPool.Rent();");
             writer.WriteLine();
             writer.WriteLine("try");
             writer.OpenBody();
-            writer.WriteLineInterpolated($"Write{msg.FlatMethodName}(buffer, locale{paramPass});");
-            writer.WriteLine("return new string(buffer.WrittenSpan);");
+            writer.WriteLineInterpolated($"Write{msg.FlatMethodName}(__buffer, locale{paramPass});");
+            writer.WriteLine("return new string(__buffer.WrittenSpan);");
             writer.CloseBody();
             writer.WriteLine("finally");
             writer.OpenBody();
-            writer.WriteLine("global::Beskar.Localization.Formatting.CharBufferWriterPool.Return(buffer);");
+            writer.WriteLine("global::Beskar.Localization.Formatting.CharBufferWriterPool.Return(__buffer);");
             writer.CloseBody();
          }
 
@@ -533,7 +539,7 @@ internal sealed class CatalogRenderer(
             case MessageNodeKind.Select:
                if (paramMap.TryGetValue(node.Text, out var selectParam))
                {
-                  EmitSelectBlock(ref writer, node, selectParam, locale, paramMap, isUtf8);
+                  EmitSelectBlock(ref writer, node, selectParam, locale, paramMap, isUtf8, activePluralVar, activePluralType);
                }
 
                break;
@@ -541,7 +547,7 @@ internal sealed class CatalogRenderer(
       }
    }
 
-   private static void EmitLiteralWrite(ref CodeTextWriter writer, string text, bool isUtf8)
+   private void EmitLiteralWrite(ref CodeTextWriter writer, string text, bool isUtf8)
    {
       if (text.Length == 0)
       {
@@ -558,7 +564,7 @@ internal sealed class CatalogRenderer(
       }
    }
 
-   private static void EmitPlaceholderWrite(
+   private void EmitPlaceholderWrite(
       ref CodeTextWriter writer,
       CompiledParameterSpec param,
       string? format,
@@ -609,7 +615,7 @@ internal sealed class CatalogRenderer(
       }
    }
 
-   private static void EmitPluralHashWrite(
+   private void EmitPluralHashWrite(
       ref CodeTextWriter writer,
       string pluralVar,
       PlaceholderParameterType paramType,
@@ -742,7 +748,9 @@ internal sealed class CatalogRenderer(
       CompiledParameterSpec param,
       CompiledLocaleSpec locale,
       Dictionary<string, CompiledParameterSpec> paramMap,
-      bool isUtf8)
+      bool isUtf8,
+      string? activePluralVar,
+      PlaceholderParameterType activePluralType)
    {
       var branches = node.Branches.Array;
       MessageBranchSpec? otherBranch = null;
@@ -761,7 +769,7 @@ internal sealed class CatalogRenderer(
          var kw = wroteFirst ? "else if" : "if";
          writer.WriteLineInterpolated($"{kw} (global::System.MemoryExtensions.Equals({param.CSharpParamName}, {EscapeCSharpString(br.Selector)}, global::System.StringComparison.OrdinalIgnoreCase))");
          writer.OpenBody();
-         EmitNodes(ref writer, br.Children, locale, paramMap, isUtf8, activePluralVar: null, activePluralType: PlaceholderParameterType.Int32);
+         EmitNodes(ref writer, br.Children, locale, paramMap, isUtf8, activePluralVar, activePluralType);
          writer.CloseBody();
          wroteFirst = true;
       }
@@ -772,12 +780,12 @@ internal sealed class CatalogRenderer(
          {
             writer.WriteLine("else");
             writer.OpenBody();
-            EmitNodes(ref writer, otherBranch.Value.Children, locale, paramMap, isUtf8, activePluralVar: null, activePluralType: PlaceholderParameterType.Int32);
+            EmitNodes(ref writer, otherBranch.Value.Children, locale, paramMap, isUtf8, activePluralVar, activePluralType);
             writer.CloseBody();
          }
          else
          {
-            EmitNodes(ref writer, otherBranch.Value.Children, locale, paramMap, isUtf8, activePluralVar: null, activePluralType: PlaceholderParameterType.Int32);
+            EmitNodes(ref writer, otherBranch.Value.Children, locale, paramMap, isUtf8, activePluralVar, activePluralType);
          }
       }
    }
@@ -1054,13 +1062,14 @@ internal sealed class CatalogRenderer(
       writer.WriteLine("public bool TryFormat(global::System.ReadOnlySpan<char> locale, global::System.ReadOnlySpan<char> key, global::System.ReadOnlySpan<global::Beskar.Localization.Contracts.Models.LocalizationArgument> arguments, global::System.Buffers.IBufferWriter<char> writer)");
       writer.OpenBody();
       writer.WriteLine("global::System.ArgumentNullException.ThrowIfNull(writer);");
+      writer.WriteLine("var resolved = ResolveLocale(locale);");
       writer.WriteLine();
-      writer.WriteLine("if (!TryGetRawTemplate(locale, key, out var template))");
+      writer.WriteLine("if (!TryGetRawTemplate(resolved, key, out var template))");
       writer.OpenBody();
       writer.WriteLine("return false;");
       writer.CloseBody();
       writer.WriteLine();
-      writer.WriteLine("var tag = GetLocaleTag(ResolveLocale(locale));");
+      writer.WriteLine("var tag = GetLocaleTag(resolved);");
       writer.WriteLine("global::Beskar.Localization.Formatting.RuntimeMessageFormatter.Format(global::System.MemoryExtensions.AsSpan(template), global::System.MemoryExtensions.AsSpan(tag.Canonical), arguments, writer);");
       writer.WriteLine("return true;");
       writer.CloseBody();
@@ -1070,13 +1079,14 @@ internal sealed class CatalogRenderer(
       writer.WriteLine("public bool TryFormatUtf8(global::System.ReadOnlySpan<char> locale, global::System.ReadOnlySpan<char> key, global::System.ReadOnlySpan<global::Beskar.Localization.Contracts.Models.LocalizationArgument> arguments, global::System.Buffers.IBufferWriter<byte> writer)");
       writer.OpenBody();
       writer.WriteLine("global::System.ArgumentNullException.ThrowIfNull(writer);");
+      writer.WriteLine("var resolved = ResolveLocale(locale);");
       writer.WriteLine();
-      writer.WriteLine("if (!TryGetRawTemplate(locale, key, out var template))");
+      writer.WriteLine("if (!TryGetRawTemplate(resolved, key, out var template))");
       writer.OpenBody();
       writer.WriteLine("return false;");
       writer.CloseBody();
       writer.WriteLine();
-      writer.WriteLine("var tag = GetLocaleTag(ResolveLocale(locale));");
+      writer.WriteLine("var tag = GetLocaleTag(resolved);");
       writer.WriteLine("global::Beskar.Localization.Formatting.RuntimeMessageFormatter.FormatUtf8(global::System.MemoryExtensions.AsSpan(template), global::System.MemoryExtensions.AsSpan(tag.Canonical), arguments, writer);");
       writer.WriteLine("return true;");
       writer.CloseBody();
@@ -1084,9 +1094,11 @@ internal sealed class CatalogRenderer(
 
       writer.WriteLine("/// <inheritdoc />");
       writer.WriteLine("public bool TryGetRawTemplate(global::System.ReadOnlySpan<char> locale, global::System.ReadOnlySpan<char> key, [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? template)");
-      writer.OpenBody();
-      writer.WriteLine("var resolved = ResolveLocale(locale);");
+      writer.WriteLine("   => TryGetRawTemplate(ResolveLocale(locale), key, out template);");
       writer.WriteLine();
+
+      writer.WriteLine("private static bool TryGetRawTemplate(Locale resolved, global::System.ReadOnlySpan<char> key, [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? template)");
+      writer.OpenBody();
       writer.WriteLine("template = key switch");
       writer.OpenBody();
 
@@ -1327,16 +1339,24 @@ internal sealed class CatalogRenderer(
    }
 
    private static string EscapeXml(string value)
-      => value
+   {
+      if (value.IndexOfAny(XmlEscapeChars) < 0)
+      {
+         return value;
+      }
+
+      return value
          .Replace("&", "&amp;")
          .Replace("<", "&lt;")
          .Replace(">", "&gt;")
          .Replace("\r", " ")
          .Replace("\n", " ");
+   }
 
-   private static string EscapeCSharpString(string value)
+   private string EscapeCSharpString(string value)
    {
-      var sb = new StringBuilder(value.Length + 4);
+      var sb = _scratch;
+      sb.Clear();
       sb.Append('"');
 
       for (var i = 0; i < value.Length; i++)

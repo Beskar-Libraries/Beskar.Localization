@@ -27,18 +27,32 @@ internal static class GeneratorLocaleHelper
       normalized = string.Empty;
       isRightToLeft = false;
 
-      if (string.IsNullOrWhiteSpace(raw))
+      if (string.IsNullOrEmpty(raw))
       {
          return false;
       }
 
-      var trimmed = raw!.Trim();
+      var start = 0;
+      var end = raw!.Length;
 
-      if (trimmed.Length == 0 || trimmed.Length > 64)
+      while (start < end && (raw[start] == ' ' || raw[start] == '\t'))
+      {
+         start++;
+      }
+
+      while (end > start && (raw[end - 1] == ' ' || raw[end - 1] == '\t'))
+      {
+         end--;
+      }
+
+      var trimmedLen = end - start;
+
+      if (trimmedLen <= 0 || trimmedLen > 64)
       {
          return false;
       }
 
+      var trimmed = start == 0 && end == raw.Length ? raw : raw.Substring(start, trimmedLen);
       var parts = trimmed.Split(['-', '_']);
 
       if (parts.Length == 0 || parts.Length > 8)
@@ -49,6 +63,7 @@ internal static class GeneratorLocaleHelper
       var canonicalParts = new string[parts.Length];
       var normalizedParts = new string[parts.Length];
       var inExt = false;
+      var inPrivateUse = false;
       var hasScript = false;
       var hasRegion = false;
       var lastWasSingleton = false;
@@ -76,6 +91,7 @@ internal static class GeneratorLocaleHelper
                }
 
                inExt = true;
+               inPrivateUse = true;
                lastWasSingleton = true;
             }
             else
@@ -83,6 +99,11 @@ internal static class GeneratorLocaleHelper
                lastWasSingleton = false;
             }
 
+            canonicalParts[i] = lower;
+         }
+         else if (inPrivateUse)
+         {
+            lastWasSingleton = false;
             canonicalParts[i] = lower;
          }
          else
@@ -97,6 +118,21 @@ internal static class GeneratorLocaleHelper
             if (!inExt && part.Length == 1)
             {
                inExt = true;
+
+               if (lower == "x")
+               {
+                  inPrivateUse = true;
+               }
+
+               canonicalParts[i] = lower;
+            }
+            else if (inExt && part.Length == 1)
+            {
+               if (lower == "x")
+               {
+                  inPrivateUse = true;
+               }
+
                canonicalParts[i] = lower;
             }
             else if (!inExt && !hasScript && !hasRegion && part.Length == 4 && IsAsciiLetters(part))

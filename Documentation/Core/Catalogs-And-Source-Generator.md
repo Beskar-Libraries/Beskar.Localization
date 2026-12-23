@@ -33,9 +33,16 @@ using Beskar.Localization.Contracts.Enums;
 public partial class AppMessages;
 ```
 
-### File Naming Convention
+### File Naming & Multi-Project Layouts
 
-Matched `<AdditionalFiles>` use `<BaseName>.<locale>.json` or `<BaseName>.<locale>.po` (for example, `AppMessages.en.json`, `AppMessages.de-AT.json`, `CliMessages.pl.po`). Locale tags are canonicalized according to RFC 5646 / BCP-47 (`language-Script-REGION`).
+Matched `<AdditionalFiles>` support standard naming and multi-project directory layouts:
+- Prefixed filenames: `<BaseName>.<locale>.json` or `<BaseName>.<locale>.po` (for example, `AppMessages.en.json`, `AppMessages.de-AT.json`, `CliMessages.pl.po`).
+- Catalog-named folders: `<BaseName>/<locale>.json` or `<BaseName>/<locale>.po`.
+- Locale-first folders: `<locale>/<BaseName>.json` or `<locale>/<BaseName>.po`.
+- GNU Gettext `LC_MESSAGES` layout: `<locale>/LC_MESSAGES/<BaseName>.po`.
+- Path-qualified `BaseName` for disambiguating identically named catalogs across modules or linked files: `BaseName = "Billing/Messages"` matching `Modules/Billing/Messages.en.json` without colliding with `Modules/Shipping/Messages.en.json`.
+
+Locale tags are canonicalized according to RFC 5646 / BCP-47 (`language-Script-REGION`).
 
 ## JSON Catalog Format
 
@@ -123,4 +130,4 @@ For a catalog `AppMessages`, the generator emits:
 
 ## Incremental Caching
 
-`Beskar.Localization.Generator` uses `ForAttributeWithMetadataName` and stores only immutable, value-equatable specs (`readonly record struct` and `SequenceArray<T>`) across tracked steps (`StepDeclarations`, `StepParsedFiles`, `StepCompiledCatalogs`). Editing unrelated C# source files hits Roslyn's `Cached` / `Unchanged` fast path without reparsing catalog files or re-emitting generated sources.
+`Beskar.Localization.Generator` uses `ForAttributeWithMetadataName` and stores only immutable, value-equatable specs (`readonly record struct` and `SequenceArray<T>`) across four tracked steps (`StepDeclarations`, `StepParsedFiles`, `StepMatchedCatalogInputs`, `StepCompiledCatalogs`). Per-catalog file filtering in `StepMatchedCatalogInputs` isolates unrelated catalogs and non-catalog `<AdditionalFiles>` (such as `appsettings.json`), while location-free render specs prevent re-emitting source files when only whitespace or declaration line numbers shift.

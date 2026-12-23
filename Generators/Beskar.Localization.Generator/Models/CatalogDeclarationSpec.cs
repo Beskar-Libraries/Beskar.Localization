@@ -7,6 +7,7 @@ internal readonly record struct CatalogDeclarationSpec(
    string TypeName,
    string Namespace,
    string Accessibility,
+   bool IsReadOnly,
    string TypeKeyword,
    string HintFileName,
    SequenceArray<ContainingTypeSpec> ContainingTypes,

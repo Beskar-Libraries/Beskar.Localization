@@ -14,7 +14,12 @@ public sealed partial class LocalizationGenerator
 {
    private static readonly HashSet<string> ReservedBoundMembers = new(StringComparer.Ordinal)
    {
-      "Locale", "Tag", "Direction", "Culture"
+      "Locale", "Tag", "Direction", "Culture", "ToString", "Equals", "GetHashCode", "GetType"
+   };
+
+   private static readonly HashSet<string> ReservedGroupMembers = new(StringComparer.Ordinal)
+   {
+      "ToString", "Equals", "GetHashCode", "GetType"
    };
 
    private static MaybeSpec<CatalogDeclarationSpec> TransformCatalogDeclaration(
@@ -32,19 +37,26 @@ public sealed partial class LocalizationGenerator
       using var diagnostics = DiagnosticBuilder<CatalogDeclarationSpec>.Create();
       var declLocation = LocationSpec.FromLocation(typeSyntax.Identifier.GetLocation());
 
-      if (!AreTypeAndEnclosingTypesPartial(typeSyntax) || typeSymbol.IsGenericType || HasGenericContainingType(typeSymbol))
+      if (!AreTypeAndEnclosingTypesPartial(typeSyntax)
+         || typeSymbol.IsGenericType
+         || typeSymbol.IsStatic
+         || typeSymbol.IsAbstract
+         || typeSymbol.IsRefLikeType
+         || typeSymbol.IsFileLocal
+         || HasInvalidContainingType(typeSymbol))
       {
          diagnostics.Add("BLOC001", declLocation, DiagnosticSeverity.Error, typeSymbol.Name);
          return diagnostics.Build();
       }
 
       var catalogAttr = context.Attributes[0];
-      var baseName = TryGetNamedArg<string>(catalogAttr, "BaseName", out var bn) && !string.IsNullOrWhiteSpace(bn)
+      var baseNameRaw = TryGetNamedArg<string>(catalogAttr, "BaseName", out var bn) && !string.IsNullOrWhiteSpace(bn)
          ? bn.Trim()
          : typeSymbol.Name;
+      var baseName = NormalizeBaseName(baseNameRaw);
 
-      var defaultLocaleRaw = TryGetNamedArg<string>(catalogAttr, "DefaultLocale", out var dl) && !string.IsNullOrWhiteSpace(dl)
-         ? dl.Trim()
+      var defaultLocaleRaw = TryGetNamedArg<string>(catalogAttr, "DefaultLocale", out var dl) && !string.IsNullOrEmpty(dl)
+         ? dl
          : "en";
 
       if (!GeneratorLocaleHelper.TryCanonicalizeBcp47(defaultLocaleRaw, out var defaultCanonical, out var defaultNormalized, out _))
@@ -58,6 +70,12 @@ public sealed partial class LocalizationGenerator
       var emitUtf8Methods = !TryGetNamedArg<bool>(catalogAttr, "EmitUtf8Methods", out var eu8) || eu8;
       var emitDynamicLookup = !TryGetNamedArg<bool>(catalogAttr, "EmitDynamicLookup", out var edl) || edl;
       var emitPseudoLocale = TryGetNamedArg<bool>(catalogAttr, "EmitPseudoLocale", out var epl) && epl;
+
+      if (emitDynamicLookup && typeSymbol.TypeKind == TypeKind.Class && !HasAccessibleParameterlessConstructor(typeSymbol))
+      {
+         diagnostics.Add("BLOC001", declLocation, DiagnosticSeverity.Error, typeSymbol.Name);
+         return diagnostics.Build();
+      }
 
       var missingKeySeverity = TryGetNamedArg<byte>(catalogAttr, "MissingKeySeverity", out var mks) ? mks : (byte)0;
       var extraKeySeverity = TryGetNamedArg<byte>(catalogAttr, "ExtraKeySeverity", out var eks) ? eks : (byte)1;
@@ -88,7 +106,14 @@ public sealed partial class LocalizationGenerator
       for (var i = 0; i < allAttributes.Length; i++)
       {
          var attr = allAttributes[i];
-         var attrName = attr.AttributeClass?.ToDisplayString();
+         var attrSimpleName = attr.AttributeClass?.Name;
+
+         if (attrSimpleName is not ("LocalizationAliasAttribute" or "LocalizationFallbackAttribute"))
+         {
+            continue;
+         }
+
+         var attrName = attr.AttributeClass!.ToDisplayString();
 
          if (attrName == AliasAttributeMetadataName && attr.ConstructorArguments.Length == 2)
          {
@@ -135,6 +160,14 @@ public sealed partial class LocalizationGenerator
       ValidateAcyclicMappings(typeSymbol.Name, fallbacks, declLocation, diagnostics);
       ValidateAcyclicMappings(typeSymbol.Name, aliases, declLocation, diagnostics);
 
+      if (fallbacks.Count > 0 && aliases.Count > 0)
+      {
+         var combined = new List<LocaleMappingSpec>(fallbacks.Count + aliases.Count);
+         combined.AddRange(fallbacks);
+         combined.AddRange(aliases);
+         ValidateAcyclicMappings(typeSymbol.Name, combined, declLocation, diagnostics);
+      }
+
       if (diagnostics.HasErrors)
       {
          return diagnostics.Build();
@@ -146,12 +179,13 @@ public sealed partial class LocalizationGenerator
          : typeSymbol.ContainingNamespace.ToDisplayString();
 
       var hintName = BuildHintFileName(ns, containingTypes, typeSymbol.Name);
-      var keyword = typeSymbol.TypeKind == TypeKind.Struct ? "struct" : "class";
+      var keyword = GetTypeKeyword(typeSymbol);
 
       var spec = new CatalogDeclarationSpec(
          TypeName: typeSymbol.Name,
          Namespace: ns,
          Accessibility: GetAccessibilityKeyword(typeSymbol.DeclaredAccessibility),
+         IsReadOnly: typeSymbol.IsReadOnly,
          TypeKeyword: keyword,
          HintFileName: hintName,
          ContainingTypes: new SequenceArray<ContainingTypeSpec>(containingTypes),
@@ -181,25 +215,57 @@ public sealed partial class LocalizationGenerator
 
       var filePath = file.Path;
       var fileName = Path.GetFileName(filePath);
-      var parentDir = Path.GetFileName(Path.GetDirectoryName(filePath) ?? string.Empty);
+      var normalizedDir = NormalizePathSeparators(Path.GetDirectoryName(filePath) ?? string.Empty);
+      var parentDir = GetLastPathSegment(normalizedDir);
+      var grandparentDir = GetParentDirectoryName(normalizedDir);
       var isPo = fileName.EndsWith(".po", StringComparison.OrdinalIgnoreCase);
       var format = isPo ? (byte)2 : (byte)1;
 
       var stem = Path.GetFileNameWithoutExtension(fileName);
+      var lastDot = stem.LastIndexOf('.');
+      var hasExplicitBasePrefix = lastDot > 0;
       string inferredBase;
       string inferredLocaleRaw;
+      string? alternateBase = null;
+      string? alternateLocale = null;
 
-      var lastDot = stem.LastIndexOf('.');
-
-      if (lastDot > 0)
+      if (hasExplicitBasePrefix)
       {
          inferredBase = stem.Substring(0, lastDot);
          inferredLocaleRaw = stem.Substring(lastDot + 1);
       }
+      else if (parentDir.Equals("LC_MESSAGES", StringComparison.OrdinalIgnoreCase) && grandparentDir.Length > 0)
+      {
+         inferredBase = stem;
+         inferredLocaleRaw = grandparentDir;
+      }
       else
       {
-         inferredBase = parentDir;
-         inferredLocaleRaw = stem;
+         var stemIsLocale = GeneratorLocaleHelper.TryCanonicalizeBcp47(stem, out _, out _, out _);
+         var parentIsLocale = GeneratorLocaleHelper.TryCanonicalizeBcp47(parentDir, out _, out _, out _);
+
+         if (stemIsLocale && !parentIsLocale)
+         {
+            inferredBase = parentDir;
+            inferredLocaleRaw = stem;
+         }
+         else if (!stemIsLocale && parentIsLocale)
+         {
+            inferredBase = stem;
+            inferredLocaleRaw = parentDir;
+         }
+         else if (stemIsLocale && parentIsLocale)
+         {
+            inferredBase = parentDir;
+            inferredLocaleRaw = stem;
+            alternateBase = stem;
+            alternateLocale = parentDir;
+         }
+         else
+         {
+            inferredBase = parentDir;
+            inferredLocaleRaw = stem;
+         }
       }
 
       var sourceText = file.GetText(cancellationToken);
@@ -209,21 +275,39 @@ public sealed partial class LocalizationGenerator
       {
          var normGuess = GeneratorLocaleHelper.TryCanonicalizeBcp47(inferredLocaleRaw, out _, out var normLoc, out _)
             ? normLoc
-            : string.Empty;
+            : (alternateLocale is not null && GeneratorLocaleHelper.TryCanonicalizeBcp47(alternateLocale, out _, out var altNormLoc, out _)
+               ? altNormLoc
+               : string.Empty);
 
-         var (entries, headerLang, diags) = GeneratorPoParser.Parse(filePath, content, normGuess, cancellationToken);
+         var (entries, headerLang, diags) = GeneratorPoParser.Parse(
+            filePath,
+            content,
+            normGuess,
+            cancellationToken,
+            preferHeaderLanguage: !hasExplicitBasePrefix);
 
-         if (string.IsNullOrEmpty(normGuess) && !string.IsNullOrEmpty(headerLang))
+         if (!string.IsNullOrEmpty(headerLang)
+            && (!hasExplicitBasePrefix || string.IsNullOrEmpty(normGuess))
+            && GeneratorLocaleHelper.TryCanonicalizeBcp47(headerLang, out _, out _, out _))
          {
             inferredLocaleRaw = headerLang!;
+
+            if (alternateLocale is not null)
+            {
+               alternateLocale = headerLang!;
+            }
          }
 
          return new ParsedCatalogFileSpec(
             filePath,
             fileName,
+            normalizedDir,
             parentDir,
+            hasExplicitBasePrefix,
             inferredBase,
             inferredLocaleRaw,
+            alternateBase,
+            alternateLocale,
             format,
             entries,
             diags);
@@ -235,40 +319,81 @@ public sealed partial class LocalizationGenerator
          return new ParsedCatalogFileSpec(
             filePath,
             fileName,
+            normalizedDir,
             parentDir,
+            hasExplicitBasePrefix,
             inferredBase,
             inferredLocaleRaw,
+            alternateBase,
+            alternateLocale,
             format,
             entries,
             diags);
       }
    }
 
-   private static MaybeSpec<CompiledCatalogSpec> CompileCatalog(
+   private static MaybeSpec<MatchedCatalogInputSpec> MatchCatalogFiles(
       MaybeSpec<CatalogDeclarationSpec> declarationMaybe,
       ImmutableArray<ParsedCatalogFileSpec> allFiles,
       CancellationToken cancellationToken)
    {
       cancellationToken.ThrowIfCancellationRequested();
 
-      using var diagnostics = DiagnosticBuilder<CompiledCatalogSpec>.Create();
-      diagnostics.AddRange(declarationMaybe.Diagnostics);
-
       if (!declarationMaybe.HasValue)
       {
-         return diagnostics.Build();
+         return new MaybeSpec<MatchedCatalogInputSpec>(false, default, declarationMaybe.Diagnostics);
       }
 
       var decl = declarationMaybe.Value;
-      var matchedFiles = new List<(ParsedCatalogFileSpec File, string Canonical, string Normalized, bool IsRtl)>();
-      var seenLocales = new Dictionary<string, string>(StringComparer.Ordinal);
+      var matched = new List<ParsedCatalogFileSpec>();
 
       for (var i = 0; i < allFiles.Length; i++)
       {
          cancellationToken.ThrowIfCancellationRequested();
          var file = allFiles[i];
 
-         if (!MatchesCatalogFile(decl, file))
+         if (TryMatchCatalogFile(decl, file, out _))
+         {
+            matched.Add(file);
+         }
+      }
+
+      if (matched.Count > 1)
+      {
+         matched.Sort(static (a, b) => string.CompareOrdinal(a.FilePath, b.FilePath));
+      }
+
+      return new MaybeSpec<MatchedCatalogInputSpec>(
+         true,
+         new MatchedCatalogInputSpec(decl, new SequenceArray<ParsedCatalogFileSpec>(matched.ToArray())),
+         declarationMaybe.Diagnostics);
+   }
+
+   private static MaybeSpec<CompiledCatalogSpec> CompileCatalog(
+      MaybeSpec<MatchedCatalogInputSpec> matchedMaybe,
+      CancellationToken cancellationToken)
+   {
+      cancellationToken.ThrowIfCancellationRequested();
+
+      using var diagnostics = DiagnosticBuilder<CompiledCatalogSpec>.Create();
+      diagnostics.AddRange(matchedMaybe.Diagnostics);
+
+      if (!matchedMaybe.HasValue)
+      {
+         return diagnostics.Build();
+      }
+
+      var decl = matchedMaybe.Value.Declaration;
+      var candidateFiles = matchedMaybe.Value.MatchedFiles.Array;
+      var matchedFiles = new List<(ParsedCatalogFileSpec File, string Canonical, string Normalized, bool IsRtl)>(candidateFiles.Length);
+      var seenLocales = new Dictionary<string, string>(StringComparer.Ordinal);
+
+      for (var i = 0; i < candidateFiles.Length; i++)
+      {
+         cancellationToken.ThrowIfCancellationRequested();
+         var file = candidateFiles[i];
+
+         if (!TryMatchCatalogFile(decl, file, out var matchedLocaleRaw))
          {
             continue;
          }
@@ -278,13 +403,13 @@ public sealed partial class LocalizationGenerator
             diagnostics.AddRange(file.Diagnostics);
          }
 
-         if (!GeneratorLocaleHelper.TryCanonicalizeBcp47(file.InferredLocale, out var canonical, out var normalized, out var isRtl))
+         if (!GeneratorLocaleHelper.TryCanonicalizeBcp47(matchedLocaleRaw, out var canonical, out var normalized, out var isRtl))
          {
             diagnostics.Add(
                "BLOC002",
                LocationSpec.FromAdditionalFile(file.FilePath, 0, 0, 0, 1),
                DiagnosticSeverity.Error,
-               file.InferredLocale,
+               matchedLocaleRaw,
                file.FileName);
             continue;
          }
@@ -399,9 +524,14 @@ public sealed partial class LocalizationGenerator
          }
       }
 
-      var sortedDefaultEntries = defaultEntries.OrderBy(static e => e.Key, StringComparer.Ordinal).ToArray();
+      var sortedDefaultEntries = new ParsedCatalogEntrySpec[defaultEntries.Length];
+      Array.Copy(defaultEntries, sortedDefaultEntries, defaultEntries.Length);
+      Array.Sort(sortedDefaultEntries, static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+
       var compiledMessages = new List<CompiledMessageSpec>(sortedDefaultEntries.Length);
       var flatMethodNames = new Dictionary<string, string>(StringComparer.Ordinal);
+      var generatedCatalogMembers = new Dictionary<string, string>(StringComparer.Ordinal);
+      var generatedKeyMembers = new Dictionary<string, string>(StringComparer.Ordinal);
       var scopedLeafNames = new Dictionary<string, string>(StringComparer.Ordinal);
       var includePseudo = decl.EmitPseudoLocale && !seenLocales.ContainsKey("qps-ploc");
       var totalLocaleCount = matchedFiles.Count + (includePseudo ? 1 : 0);
@@ -438,8 +568,21 @@ public sealed partial class LocalizationGenerator
             diagnostics);
 
          var translations = new CompiledLocaleMessageSpec[totalLocaleCount];
-         var hasPlural = defaultParams.Any(static p => p.IsUsedInPlural);
-         var hasSelect = defaultParams.Any(static p => p.IsUsedInSelect);
+         var hasPlural = false;
+         var hasSelect = false;
+
+         for (var pIdx = 0; pIdx < defaultParams.Count; pIdx++)
+         {
+            if (defaultParams[pIdx].IsUsedInPlural)
+            {
+               hasPlural = true;
+            }
+
+            if (defaultParams[pIdx].IsUsedInSelect)
+            {
+               hasSelect = true;
+            }
+         }
 
          for (var l = 0; l < matchedFiles.Count; l++)
          {
@@ -546,6 +689,24 @@ public sealed partial class LocalizationGenerator
 
          flatMethodNames[flatMethodName] = key;
 
+         if (!TryRegisterGeneratedMember(generatedKeyMembers, keyConstantName, key, out var keyCollision)
+            || !TryRegisterGeneratedMember(generatedKeyMembers, keyConstantName + "Key", key, out keyCollision))
+         {
+            diagnostics.Add("BLOC014", defaultEntry.Location, DiagnosticSeverity.Error, key, decl.TypeName, keyConstantName, keyCollision);
+            continue;
+         }
+
+         var writeName = "Write" + flatMethodName;
+         var writeUtf8Name = writeName + "Utf8";
+
+         if (!TryRegisterGeneratedMember(generatedCatalogMembers, "Format" + flatMethodName, key, out var memberCollision)
+            || !TryRegisterGeneratedMember(generatedCatalogMembers, writeName, key, out memberCollision)
+            || (decl.EmitUtf8Methods && !TryRegisterGeneratedMember(generatedCatalogMembers, writeUtf8Name, key, out memberCollision)))
+         {
+            diagnostics.Add("BLOC014", defaultEntry.Location, DiagnosticSeverity.Error, key, decl.TypeName, flatMethodName, memberCollision);
+            continue;
+         }
+
          var scopedId = string.Join(".", groupSegments) + "::" + leafMethodName;
 
          if (scopedLeafNames.TryGetValue(scopedId, out var existingScopedKey))
@@ -618,8 +779,25 @@ public sealed partial class LocalizationGenerator
          return diagnostics.Build();
       }
 
+      var renderDecl = new CatalogRenderDeclarationSpec(
+         TypeName: decl.TypeName,
+         Namespace: decl.Namespace,
+         Accessibility: decl.Accessibility,
+         IsReadOnly: decl.IsReadOnly,
+         TypeKeyword: decl.TypeKeyword,
+         HintFileName: decl.HintFileName,
+         ContainingTypes: decl.ContainingTypes,
+         BaseName: decl.BaseName,
+         DefaultLocaleCanonical: decl.DefaultLocaleCanonical,
+         DefaultLocaleNormalized: decl.DefaultLocaleNormalized,
+         Aliases: decl.Aliases,
+         Fallbacks: decl.Fallbacks,
+         EmitNestedGroups: decl.EmitNestedGroups,
+         EmitUtf8Methods: decl.EmitUtf8Methods,
+         EmitDynamicLookup: decl.EmitDynamicLookup);
+
       var compiledSpec = new CompiledCatalogSpec(
-         Declaration: decl,
+         Declaration: renderDecl,
          Locales: new SequenceArray<CompiledLocaleSpec>(compiledLocales),
          DefaultLocaleIndex: defaultIdx,
          Messages: new SequenceArray<CompiledMessageSpec>(compiledMessages.ToArray()),
@@ -629,16 +807,167 @@ public sealed partial class LocalizationGenerator
       return diagnostics.Build(compiledSpec);
    }
 
-   private static bool MatchesCatalogFile(CatalogDeclarationSpec decl, ParsedCatalogFileSpec file)
+   private static bool TryRegisterGeneratedMember(
+      Dictionary<string, string> table,
+      string memberName,
+      string key,
+      out string existingKey)
    {
+      if (table.TryGetValue(memberName, out existingKey!))
+      {
+         return false;
+      }
+
+      table[memberName] = key;
+      existingKey = string.Empty;
+      return true;
+   }
+
+   private static bool TryMatchCatalogFile(
+      CatalogDeclarationSpec decl,
+      ParsedCatalogFileSpec file,
+      out string matchedLocale)
+   {
+      matchedLocale = string.Empty;
+
       if (decl.Format != 0 && decl.Format != file.Format)
       {
          return false;
       }
 
-      return file.InferredBaseName.Equals(decl.BaseName, StringComparison.OrdinalIgnoreCase)
-         || file.ParentDirectoryName.Equals(decl.BaseName, StringComparison.OrdinalIgnoreCase);
+      var baseName = decl.BaseName;
+      var hasSlash = baseName.IndexOf('/') >= 0;
+
+      if (hasSlash)
+      {
+         if (file.HasExplicitBasePrefix)
+         {
+            var candidatePath = file.NormalizedDirectoryPath.Length == 0
+               ? file.InferredBaseName
+               : file.NormalizedDirectoryPath + "/" + file.InferredBaseName;
+
+            if (PathEndsWithSegmentSequence(candidatePath, baseName))
+            {
+               matchedLocale = file.InferredLocale;
+               return true;
+            }
+
+            return false;
+         }
+
+         if (PathEndsWithSegmentSequence(file.NormalizedDirectoryPath, baseName))
+         {
+            matchedLocale = file.InferredLocale;
+            return true;
+         }
+
+         if (file.ParentDirectoryName.Equals("LC_MESSAGES", StringComparison.OrdinalIgnoreCase))
+         {
+            var grandparentPath = GetParentDirectoryPath(GetParentDirectoryPath(file.NormalizedDirectoryPath));
+            var poCandidate = grandparentPath.Length == 0 ? file.InferredBaseName : grandparentPath + "/" + file.InferredBaseName;
+
+            if (PathEndsWithSegmentSequence(poCandidate, baseName))
+            {
+               matchedLocale = file.InferredLocale;
+               return true;
+            }
+
+            return false;
+         }
+
+         var parentPath = GetParentDirectoryPath(file.NormalizedDirectoryPath);
+         var altBase = file.AlternateBaseName ?? file.InferredBaseName;
+         var altLocale = file.AlternateLocale ?? file.InferredLocale;
+         var localeFirstCandidate = parentPath.Length == 0 ? altBase : parentPath + "/" + altBase;
+
+         if (PathEndsWithSegmentSequence(localeFirstCandidate, baseName))
+         {
+            matchedLocale = altLocale;
+            return true;
+         }
+
+         return false;
+      }
+
+      if (file.InferredBaseName.Equals(baseName, StringComparison.OrdinalIgnoreCase))
+      {
+         matchedLocale = file.InferredLocale;
+         return true;
+      }
+
+      if (!file.HasExplicitBasePrefix
+         && file.AlternateBaseName is not null
+         && file.AlternateLocale is not null
+         && file.AlternateBaseName.Equals(baseName, StringComparison.OrdinalIgnoreCase))
+      {
+         matchedLocale = file.AlternateLocale;
+         return true;
+      }
+
+      return false;
    }
+
+   private static bool PathEndsWithSegmentSequence(string normalizedPath, string normalizedSuffix)
+   {
+      if (normalizedPath.Equals(normalizedSuffix, StringComparison.OrdinalIgnoreCase))
+      {
+         return true;
+      }
+
+      if (normalizedPath.Length <= normalizedSuffix.Length)
+      {
+         return false;
+      }
+
+      var prefixIdx = normalizedPath.Length - normalizedSuffix.Length - 1;
+      return normalizedPath[prefixIdx] == '/'
+         && normalizedPath.EndsWith(normalizedSuffix, StringComparison.OrdinalIgnoreCase);
+   }
+
+   private static string NormalizeBaseName(string raw)
+      => NormalizePathSeparators(raw).Trim('/');
+
+   private static string NormalizePathSeparators(string path)
+   {
+      if (path.Length == 0)
+      {
+         return string.Empty;
+      }
+
+      var normalized = path.Replace('\\', '/');
+
+      while (normalized.Length > 1 && normalized[normalized.Length - 1] == '/')
+      {
+         normalized = normalized.Substring(0, normalized.Length - 1);
+      }
+
+      return normalized;
+   }
+
+   private static string GetLastPathSegment(string normalizedPath)
+   {
+      if (normalizedPath.Length == 0)
+      {
+         return string.Empty;
+      }
+
+      var slash = normalizedPath.LastIndexOf('/');
+      return slash >= 0 ? normalizedPath.Substring(slash + 1) : normalizedPath;
+   }
+
+   private static string GetParentDirectoryPath(string normalizedPath)
+   {
+      if (normalizedPath.Length == 0)
+      {
+         return string.Empty;
+      }
+
+      var slash = normalizedPath.LastIndexOf('/');
+      return slash > 0 ? normalizedPath.Substring(0, slash) : string.Empty;
+   }
+
+   private static string GetParentDirectoryName(string normalizedPath)
+      => GetLastPathSegment(GetParentDirectoryPath(normalizedPath));
 
    private static Dictionary<string, PlaceholderParameterType>? BuildHintMap(SequenceArray<ParsedPlaceholderHintSpec> hints)
    {
@@ -1108,19 +1437,28 @@ public sealed partial class LocalizationGenerator
          return [];
       }
 
-      var list = new List<CompiledGroupSpec>(parent.Children.Count);
+      var sortedKeys = new string[parent.Children.Count];
+      var keyIdx = 0;
 
-      foreach (var pair in parent.Children.OrderBy(static p => p.Key, StringComparer.Ordinal))
+      foreach (var k in parent.Children.Keys)
       {
-         var g = pair.Value;
-         list.Add(new CompiledGroupSpec(
+         sortedKeys[keyIdx++] = k;
+      }
+
+      Array.Sort(sortedKeys, StringComparer.Ordinal);
+      var list = new CompiledGroupSpec[sortedKeys.Length];
+
+      for (var i = 0; i < sortedKeys.Length; i++)
+      {
+         var g = parent.Children[sortedKeys[i]];
+         list[i] = new CompiledGroupSpec(
             g.Name,
             g.StructName,
             new SequenceArray<int>(g.MessageIndices.ToArray()),
-            FreezeChildren(g)));
+            FreezeChildren(g));
       }
 
-      return new SequenceArray<CompiledGroupSpec>(list.ToArray());
+      return new SequenceArray<CompiledGroupSpec>(list);
    }
 
    private static void ValidateGroupCollisions(
@@ -1133,6 +1471,8 @@ public sealed partial class LocalizationGenerator
       DiagnosticBuilder<CompiledCatalogSpec> diagnostics)
    {
       var rootGroupNames = new HashSet<string>(StringComparer.Ordinal);
+      var rootMemberOwners = new Dictionary<string, string>(StringComparer.Ordinal);
+      var groupStructOwners = new Dictionary<string, string>(StringComparer.Ordinal);
       var rgArr = rootGroups.Array;
 
       for (var i = 0; i < rgArr.Length; i++)
@@ -1140,12 +1480,17 @@ public sealed partial class LocalizationGenerator
          var group = rgArr[i];
          rootGroupNames.Add(group.Name);
 
-         if (emitNestedGroups && ReservedBoundMembers.Contains(group.Name))
+         if (emitNestedGroups)
          {
-            diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, group.Name + ".*", catalogTypeName, group.Name, $"Bound.{group.Name}");
+            rootMemberOwners[group.Name] = group.Name + ".*";
+
+            if (ReservedBoundMembers.Contains(group.Name))
+            {
+               diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, group.Name + ".*", catalogTypeName, group.Name, $"Bound.{group.Name}");
+            }
          }
 
-         ValidateSingleGroup(group);
+         ValidateSingleGroup(group, group.Name);
       }
 
       var rmArr = rootMessageIndices.Array;
@@ -1159,21 +1504,48 @@ public sealed partial class LocalizationGenerator
             diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, msg.LeafMethodName + ".*");
          }
 
-         if (emitNestedGroups && ReservedBoundMembers.Contains(msg.LeafMethodName))
+         if (emitNestedGroups)
          {
-            diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, $"Bound.{msg.LeafMethodName}");
+            if (ReservedBoundMembers.Contains(msg.LeafMethodName))
+            {
+               diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, $"Bound.{msg.LeafMethodName}");
+            }
+
+            if (!TryRegisterGeneratedMember(rootMemberOwners, msg.LeafMethodName, msg.Key, out var rootCol)
+               || !TryRegisterGeneratedMember(rootMemberOwners, "Write" + msg.LeafMethodName, msg.Key, out rootCol)
+               || !TryRegisterGeneratedMember(rootMemberOwners, "Write" + msg.LeafMethodName + "Utf8", msg.Key, out rootCol))
+            {
+               diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, rootCol);
+            }
          }
       }
 
-      void ValidateSingleGroup(CompiledGroupSpec group)
+      void ValidateSingleGroup(CompiledGroupSpec group, string groupPathLabel)
       {
+         if (emitNestedGroups && !TryRegisterGeneratedMember(groupStructOwners, group.StructName, groupPathLabel, out var existingGroupPath))
+         {
+            diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, groupPathLabel + ".*", catalogTypeName, group.StructName, existingGroupPath + ".*");
+         }
+
          var childNames = new HashSet<string>(StringComparer.Ordinal);
+         var groupMemberOwners = new Dictionary<string, string>(StringComparer.Ordinal);
          var children = group.ChildGroups.Array;
 
          for (var c = 0; c < children.Length; c++)
          {
             childNames.Add(children[c].Name);
-            ValidateSingleGroup(children[c]);
+
+            if (emitNestedGroups)
+            {
+               groupMemberOwners[children[c].Name] = groupPathLabel + "." + children[c].Name + ".*";
+
+               if (ReservedGroupMembers.Contains(children[c].Name))
+               {
+                  diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, groupPathLabel + "." + children[c].Name, catalogTypeName, children[c].Name, $"object.{children[c].Name}");
+               }
+            }
+
+            ValidateSingleGroup(children[c], groupPathLabel + "." + children[c].Name);
          }
 
          var indices = group.MessageIndices.Array;
@@ -1185,6 +1557,21 @@ public sealed partial class LocalizationGenerator
             if (childNames.Contains(msg.LeafMethodName))
             {
                diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, msg.Key + ".*");
+            }
+
+            if (emitNestedGroups)
+            {
+               if (ReservedGroupMembers.Contains(msg.LeafMethodName))
+               {
+                  diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, $"object.{msg.LeafMethodName}");
+               }
+
+               if (!TryRegisterGeneratedMember(groupMemberOwners, msg.LeafMethodName, msg.Key, out var groupCol)
+                  || !TryRegisterGeneratedMember(groupMemberOwners, "Write" + msg.LeafMethodName, msg.Key, out groupCol)
+                  || !TryRegisterGeneratedMember(groupMemberOwners, "Write" + msg.LeafMethodName + "Utf8", msg.Key, out groupCol))
+               {
+                  diagnostics.Add("BLOC014", fallbackLocation, DiagnosticSeverity.Error, msg.Key, catalogTypeName, msg.LeafMethodName, groupCol);
+               }
             }
          }
       }
@@ -1328,13 +1715,13 @@ public sealed partial class LocalizationGenerator
       return false;
    }
 
-   private static bool HasGenericContainingType(INamedTypeSymbol symbol)
+   private static bool HasInvalidContainingType(INamedTypeSymbol symbol)
    {
       var current = symbol.ContainingType;
 
       while (current is not null)
       {
-         if (current.IsGenericType)
+         if (current.IsGenericType || current.IsFileLocal)
          {
             return true;
          }
@@ -1345,6 +1732,33 @@ public sealed partial class LocalizationGenerator
       return false;
    }
 
+   private static bool HasAccessibleParameterlessConstructor(INamedTypeSymbol symbol)
+   {
+      var ctors = symbol.InstanceConstructors;
+
+      for (var i = 0; i < ctors.Length; i++)
+      {
+         var ctor = ctors[i];
+
+         if (ctor.Parameters.Length == 0 && ctor.DeclaredAccessibility != Accessibility.NotApplicable)
+         {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private static string GetTypeKeyword(INamedTypeSymbol symbol)
+   {
+      if (symbol.IsRecord)
+      {
+         return symbol.TypeKind == TypeKind.Struct ? "record struct" : "record";
+      }
+
+      return symbol.TypeKind == TypeKind.Struct ? "struct" : "class";
+   }
+
    private static ContainingTypeSpec[] CollectContainingTypes(INamedTypeSymbol symbol)
    {
       var list = new List<ContainingTypeSpec>();
@@ -1352,8 +1766,11 @@ public sealed partial class LocalizationGenerator
 
       while (current is not null)
       {
-         var kw = current.TypeKind == TypeKind.Struct ? "struct" : "class";
-         list.Add(new ContainingTypeSpec(GetAccessibilityKeyword(current.DeclaredAccessibility), kw, current.Name));
+         list.Add(new ContainingTypeSpec(
+            GetAccessibilityKeyword(current.DeclaredAccessibility),
+            current.IsReadOnly,
+            GetTypeKeyword(current),
+            current.Name));
          current = current.ContainingType;
       }
 

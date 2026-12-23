@@ -12,6 +12,7 @@ public sealed partial class LocalizationGenerator : IIncrementalGenerator
 
    internal const string StepDeclarations = "CatalogDeclarations";
    internal const string StepParsedFiles = "ParsedCatalogFiles";
+   internal const string StepMatchedCatalogInputs = "MatchedCatalogInputs";
    internal const string StepCompiledCatalogs = "CompiledCatalogs";
 
    public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -29,9 +30,13 @@ public sealed partial class LocalizationGenerator : IIncrementalGenerator
          .Select(static (file, ct) => ParseCatalogFile(file, ct))
          .WithTrackingName(StepParsedFiles);
 
-      var compiledCatalogs = declarations
+      var matchedInputs = declarations
          .Combine(parsedFiles.Collect())
-         .Select(static (pair, ct) => CompileCatalog(pair.Left, pair.Right, ct))
+         .Select(static (pair, ct) => MatchCatalogFiles(pair.Left, pair.Right, ct))
+         .WithTrackingName(StepMatchedCatalogInputs);
+
+      var compiledCatalogs = matchedInputs
+         .Select(static (matched, ct) => CompileCatalog(matched, ct))
          .WithTrackingName(StepCompiledCatalogs);
 
       context.RegisterSourceOutput(
@@ -40,7 +45,13 @@ public sealed partial class LocalizationGenerator : IIncrementalGenerator
    }
 
    private static bool IsCandidateTypeDeclaration(SyntaxNode node)
-      => node is TypeDeclarationSyntax { RawKind: (int)SyntaxKind.ClassDeclaration or (int)SyntaxKind.StructDeclaration };
+      => node is TypeDeclarationSyntax
+      {
+         RawKind: (int)SyntaxKind.ClassDeclaration
+            or (int)SyntaxKind.StructDeclaration
+            or (int)SyntaxKind.RecordDeclaration
+            or (int)SyntaxKind.RecordStructDeclaration
+      };
 
    private static bool IsCatalogAdditionalFile(string path)
       => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)

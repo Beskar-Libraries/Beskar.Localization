@@ -15,6 +15,7 @@ internal sealed class GeneratorJsonParser
    private readonly List<ParsedCatalogEntrySpec> _entries = [];
    private readonly HashSet<string> _seenKeys = new(StringComparer.Ordinal);
    private readonly List<DiagnosticSpec> _diagnostics = [];
+   private readonly StringBuilder _stringBuilder = new(64);
 
    private int _pos;
    private int _line;
@@ -217,7 +218,6 @@ internal sealed class GeneratorJsonParser
       }
 
       var hasValueOrPlural = false;
-      var onlyMeta = true;
 
       while (_pos < _text.Length)
       {
@@ -228,13 +228,14 @@ internal sealed class GeneratorJsonParser
             return false;
          }
 
-         if (prop is "value" or "plural")
+         var isValue = prop == "value";
+         var isPlural = prop == "plural";
+         var isStringMeta = prop is "description" or "context";
+         var isParams = prop == "params";
+
+         if (!isValue && !isPlural && !isStringMeta && !isParams)
          {
-            hasValueOrPlural = true;
-         }
-         else if (prop is not ("description" or "params" or "context"))
-         {
-            onlyMeta = false;
+            return true;
          }
 
          SkipWhitespace();
@@ -246,9 +247,29 @@ internal sealed class GeneratorJsonParser
 
          SkipWhitespace();
 
-         if (!SkipJsonValue())
+         if (isValue || isStringMeta)
          {
-            return false;
+            if (PeekChar() != '"' || !TrySkipString())
+            {
+               return true;
+            }
+
+            if (isValue)
+            {
+               hasValueOrPlural = true;
+            }
+         }
+         else
+         {
+            if (PeekChar() != '{' || !TrySkipFlatStringMap())
+            {
+               return true;
+            }
+
+            if (isPlural)
+            {
+               hasValueOrPlural = true;
+            }
          }
 
          SkipWhitespace();
@@ -274,8 +295,106 @@ internal sealed class GeneratorJsonParser
          return false;
       }
 
-      isStructured = hasValueOrPlural && onlyMeta;
+      isStructured = hasValueOrPlural;
       return true;
+   }
+
+   private bool TrySkipFlatStringMap()
+   {
+      if (!ConsumeChar('{'))
+      {
+         return false;
+      }
+
+      SkipWhitespace();
+
+      while (_pos < _text.Length && PeekChar() != '}')
+      {
+         if (!TrySkipString())
+         {
+            return false;
+         }
+
+         SkipWhitespace();
+
+         if (!ConsumeChar(':'))
+         {
+            return false;
+         }
+
+         SkipWhitespace();
+
+         if (PeekChar() != '"' || !TrySkipString())
+         {
+            return false;
+         }
+
+         SkipWhitespace();
+
+         if (PeekChar() == ',')
+         {
+            Advance();
+            SkipWhitespace();
+         }
+      }
+
+      return ConsumeChar('}');
+   }
+
+   private bool TrySkipString()
+   {
+      if (_pos >= _text.Length || _text[_pos] != '"')
+      {
+         return false;
+      }
+
+      Advance();
+
+      while (_pos < _text.Length)
+      {
+         var ch = _text[_pos];
+
+         if (ch == '"')
+         {
+            Advance();
+            return true;
+         }
+
+         if (ch == '\\')
+         {
+            Advance();
+
+            if (_pos >= _text.Length)
+            {
+               return false;
+            }
+
+            var esc = _text[_pos];
+            Advance();
+
+            if (esc == 'u')
+            {
+               if (_pos + 4 > _text.Length)
+               {
+                  return false;
+               }
+
+               _pos += 4;
+               _col += 4;
+            }
+
+            continue;
+         }
+
+         if (ch < 0x20)
+         {
+            return false;
+         }
+
+         Advance();
+      }
+
+      return false;
    }
 
    private bool ParseStructuredEntry(string fullKey, LocationSpec keyLoc, CancellationToken ct)
@@ -477,7 +596,7 @@ internal sealed class GeneratorJsonParser
 
       if (ch == '"')
       {
-         return TryReadString(out _);
+         return TrySkipString();
       }
 
       if (ch == '{')
@@ -487,7 +606,7 @@ internal sealed class GeneratorJsonParser
 
          while (_pos < _text.Length && PeekChar() != '}')
          {
-            if (!TryReadString(out _))
+            if (!TrySkipString())
             {
                return false;
             }
@@ -577,9 +696,42 @@ internal sealed class GeneratorJsonParser
          return false;
       }
 
-      var sb = new StringBuilder();
+      var fastStart = _pos;
+      var scan = _pos;
+      var len = _text.Length;
 
-      while (_pos < _text.Length)
+      while (scan < len)
+      {
+         var ch = _text[scan];
+
+         if (ch == '"')
+         {
+            var count = scan - fastStart;
+            value = count == 0 ? string.Empty : _text.Substring(fastStart, count);
+            _col += count + 1;
+            _pos = scan + 1;
+            return true;
+         }
+
+         if (ch == '\\' || ch < 0x20)
+         {
+            break;
+         }
+
+         scan++;
+      }
+
+      var sb = _stringBuilder;
+      sb.Clear();
+
+      if (scan > fastStart)
+      {
+         sb.Append(_text, fastStart, scan - fastStart);
+         _col += scan - fastStart;
+         _pos = scan;
+      }
+
+      while (_pos < len)
       {
          var ch = _text[_pos];
 
@@ -594,7 +746,7 @@ internal sealed class GeneratorJsonParser
          {
             Advance();
 
-            if (_pos >= _text.Length)
+            if (_pos >= len)
             {
                AddSyntaxError("Unterminated escape sequence in JSON string.");
                return false;
@@ -638,7 +790,7 @@ internal sealed class GeneratorJsonParser
                   break;
 
                case 'u':
-                  if (_pos + 4 > _text.Length)
+                  if (_pos + 4 > len)
                   {
                      AddSyntaxError("Incomplete \\uXXXX escape sequence in JSON string.");
                      return false;
@@ -652,11 +804,8 @@ internal sealed class GeneratorJsonParser
                      return false;
                   }
 
-                  for (var k = 0; k < 4; k++)
-                  {
-                     Advance();
-                  }
-
+                  _pos += 4;
+                  _col += 4;
                   sb.Append((char)codeUnit);
                   break;
 
@@ -700,6 +849,44 @@ internal sealed class GeneratorJsonParser
          {
             Advance();
             continue;
+         }
+
+         if (ch == '/' && _pos + 1 < _text.Length)
+         {
+            var next = _text[_pos + 1];
+
+            if (next == '/')
+            {
+               Advance();
+               Advance();
+
+               while (_pos < _text.Length && _text[_pos] != '\n')
+               {
+                  Advance();
+               }
+
+               continue;
+            }
+
+            if (next == '*')
+            {
+               Advance();
+               Advance();
+
+               while (_pos < _text.Length)
+               {
+                  if (_text[_pos] == '*' && _pos + 1 < _text.Length && _text[_pos + 1] == '/')
+                  {
+                     Advance();
+                     Advance();
+                     break;
+                  }
+
+                  Advance();
+               }
+
+               continue;
+            }
          }
 
          break;

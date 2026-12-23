@@ -9,12 +9,29 @@ internal static class MessageTemplateParser
 {
    private const int MaxDepth = 16;
 
+   private static readonly char[] PlainLiteralStopChars = ['{', '}', '\''];
+   private static readonly char[] PluralLiteralStopChars = ['{', '}', '\'', '#'];
+
    public static bool TryParse(
       string template,
       IReadOnlyDictionary<string, PlaceholderParameterType>? parameterHints,
       out SequenceArray<MessageNodeSpec> nodes,
       out string? errorMessage)
    {
+      if (template.Length == 0)
+      {
+         nodes = [];
+         errorMessage = null;
+         return true;
+      }
+
+      if (template.IndexOfAny(PlainLiteralStopChars) < 0)
+      {
+         nodes = new SequenceArray<MessageNodeSpec>([new MessageNodeSpec(MessageNodeKind.Literal, template, null, PlaceholderParameterType.String, 0, [])]);
+         errorMessage = null;
+         return true;
+      }
+
       var list = new List<MessageNodeSpec>();
 
       if (!TryParseSegment(template, 0, template.Length, inPlural: false, depth: 0, parameterHints, list, out errorMessage))
@@ -105,6 +122,24 @@ internal static class MessageTemplateParser
          return false;
       }
 
+      var segmentLength = end - start;
+
+      if (segmentLength <= 0)
+      {
+         errorMessage = null;
+         return true;
+      }
+
+      var stopChars = inPlural ? PluralLiteralStopChars : PlainLiteralStopChars;
+
+      if (text.IndexOfAny(stopChars, start, segmentLength) < 0)
+      {
+         var literal = start == 0 && end == text.Length ? text : text.Substring(start, segmentLength);
+         output.Add(new MessageNodeSpec(MessageNodeKind.Literal, literal, null, PlaceholderParameterType.String, 0, []));
+         errorMessage = null;
+         return true;
+      }
+
       var literalBuilder = new StringBuilder();
       var i = start;
 
@@ -189,7 +224,7 @@ internal static class MessageTemplateParser
 
             var expr = text.Substring(i + 1, closeIdx - i - 1);
 
-            if (!TryParseExpression(expr, depth + 1, hints, out var node, out errorMessage))
+            if (!TryParseExpression(expr, inPlural, depth + 1, hints, out var node, out errorMessage))
             {
                return false;
             }
@@ -223,6 +258,7 @@ internal static class MessageTemplateParser
 
    private static bool TryParseExpression(
       string expression,
+      bool inPlural,
       int depth,
       IReadOnlyDictionary<string, PlaceholderParameterType>? hints,
       out MessageNodeSpec node,
@@ -266,7 +302,7 @@ internal static class MessageTemplateParser
 
       if (icuKind.Equals("select", StringComparison.OrdinalIgnoreCase))
       {
-         return TryParseSelect(argName, icuBody, depth, hints, out node, out errorMessage);
+         return TryParseSelect(argName, icuBody, inPlural, depth, hints, out node, out errorMessage);
       }
 
       if (icuKind.Equals("number", StringComparison.OrdinalIgnoreCase))
@@ -514,6 +550,7 @@ internal static class MessageTemplateParser
    private static bool TryParseSelect(
       string argName,
       string body,
+      bool inPlural,
       int depth,
       IReadOnlyDictionary<string, PlaceholderParameterType>? hints,
       out MessageNodeSpec node,
@@ -578,7 +615,7 @@ internal static class MessageTemplateParser
 
          var children = new List<MessageNodeSpec>();
 
-         if (!TryParseSegment(body, cursor + 1, closeIdx, inPlural: false, depth + 1, hints, children, out errorMessage))
+         if (!TryParseSegment(body, cursor + 1, closeIdx, inPlural: inPlural, depth + 1, hints, children, out errorMessage))
          {
             return false;
          }

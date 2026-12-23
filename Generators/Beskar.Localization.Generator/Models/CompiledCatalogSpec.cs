@@ -3,7 +3,7 @@ using Beskar.Localization.Generator.Helpers.Memory;
 namespace Beskar.Localization.Generator.Models;
 
 internal readonly record struct CompiledCatalogSpec(
-   CatalogDeclarationSpec Declaration,
+   CatalogRenderDeclarationSpec Declaration,
    SequenceArray<CompiledLocaleSpec> Locales,
    int DefaultLocaleIndex,
    SequenceArray<CompiledMessageSpec> Messages,

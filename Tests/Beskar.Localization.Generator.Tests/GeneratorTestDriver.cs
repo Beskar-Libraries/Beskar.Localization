@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.Loader;
 using Beskar.Localization.Contracts.Attributes;
 using Beskar.Localization.Formatting;
 using Microsoft.CodeAnalysis;
@@ -13,20 +15,40 @@ internal static class GeneratorTestDriver
    public static CSharpCompilation CreateCompilation(
       string source,
       NullableContextOptions nullableOptions = NullableContextOptions.Enable,
-      DocumentationMode documentationMode = DocumentationMode.None)
+      DocumentationMode documentationMode = DocumentationMode.None,
+      string assemblyName = "GeneratorTestAssembly",
+      IEnumerable<MetadataReference>? additionalReferences = null,
+      IEnumerable<(string Path, string Source)>? additionalSources = null)
    {
       var parseOptions = CSharpParseOptions.Default
          .WithLanguageVersion(LanguageVersion.Preview)
          .WithDocumentationMode(documentationMode);
 
-      var tree = CSharpSyntaxTree.ParseText(source, parseOptions, path: "TestCatalog.cs");
+      var trees = new List<SyntaxTree>
+      {
+         CSharpSyntaxTree.ParseText(source, parseOptions, path: "TestCatalog.cs")
+      };
+
+      if (additionalSources is not null)
+      {
+         foreach (var (path, src) in additionalSources)
+         {
+            trees.Add(CSharpSyntaxTree.ParseText(src, parseOptions, path: path));
+         }
+      }
+
       var references = CollectMetadataReferences();
+
+      if (additionalReferences is not null)
+      {
+         references = [.. references, .. additionalReferences];
+      }
 
       var options = new CSharpCompilationOptions(
          OutputKind.DynamicallyLinkedLibrary,
          nullableContextOptions: nullableOptions);
 
-      return CSharpCompilation.Create("GeneratorTestAssembly", [tree], references, options);
+      return CSharpCompilation.Create(assemblyName, trees, references, options);
    }
 
    public static GeneratorDriver CreateDriver(params AdditionalText[] additionalTexts)
@@ -52,6 +74,50 @@ internal static class GeneratorTestDriver
       driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var genDiagnostics);
       var compileDiagnostics = outputCompilation.GetDiagnostics();
       return (driver.GetRunResult(), outputCompilation, genDiagnostics.AddRange(compileDiagnostics));
+   }
+
+   public static (byte[] AssemblyBytes, MetadataReference Reference, GeneratorDriverRunResult RunResult, ImmutableArray<Diagnostic> Diagnostics) CompileAndEmit(
+      string assemblyName,
+      string source,
+      AdditionalText[] additionalTexts,
+      IEnumerable<MetadataReference>? additionalReferences = null,
+      IEnumerable<(string Path, string Source)>? additionalSources = null)
+   {
+      var compilation = CreateCompilation(
+         source,
+         assemblyName: assemblyName,
+         additionalReferences: additionalReferences,
+         additionalSources: additionalSources);
+
+      var driver = CreateDriver(additionalTexts);
+      driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var genDiagnostics);
+
+      using var peStream = new MemoryStream();
+      var emitResult = outputCompilation.Emit(peStream);
+      var allDiagnostics = genDiagnostics.AddRange(emitResult.Diagnostics);
+      var bytes = emitResult.Success ? peStream.ToArray() : [];
+      var reference = emitResult.Success ? MetadataReference.CreateFromImage(bytes) : MetadataReference.CreateFromImage([]);
+      return (bytes, reference, driver.GetRunResult(), allDiagnostics);
+   }
+
+   public static AssemblyLoadContext CreateIsolatedLoadContext(params byte[][] assemblyImages)
+   {
+      var context = new AssemblyLoadContext("GeneratorTestIsolatedContext", isCollectible: true);
+
+      for (var i = 0; i < assemblyImages.Length; i++)
+      {
+         using var stream = new MemoryStream(assemblyImages[i]);
+         context.LoadFromStream(stream);
+      }
+
+      return context;
+   }
+
+   public static Assembly LoadSingleAssembly(byte[] assemblyImage, out AssemblyLoadContext context)
+   {
+      context = new AssemblyLoadContext("GeneratorTestSingleContext", isCollectible: true);
+      using var stream = new MemoryStream(assemblyImage);
+      return context.LoadFromStream(stream);
    }
 
    private static MetadataReference[] CollectMetadataReferences()
