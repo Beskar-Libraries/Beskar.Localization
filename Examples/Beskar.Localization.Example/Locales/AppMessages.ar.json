@@ -1,0 +1,33 @@
+{
+  "auth": {
+    "errors": {
+      "invalid_token": "جلسة العمل أو رمز الوصول غير صالح أو منتهي الصلاحية.",
+      "forbidden": "ليس لديك إذن لتنفيذ هذا الإجراء."
+    }
+  },
+  "cart": {
+    "items": "{count, plural, zero{سلة التسوق فارغة.} one{لديك عنصر واحد في سلة التسوق.} two{لديك عنصران في سلة التسوق.} few{لديك # عناصر في سلة التسوق.} many{لديك # عنصراً في سلة التسوق.} other{لديك # عنصر في سلة التسوق.}}",
+    "social_likes": "{count, plural, offset:1 =0{لم يعجب به أحد بعد.} =1{أعجب {author} بهذا.} zero{أعجب {author} بهذا.} one{أعجب {author} وشخص آخر بهذا.} two{أعجب {author} وشخصان آخران بهذا.} few{أعجب {author} و# أشخاص آخرين بهذا.} many{أعجب {author} و# شخصاً آخر بهذا.} other{أعجب {author} و# شخص آخر بهذا.}}",
+    "rank": "حصلت على المركز {rank, selectordinal, other{#}}!",
+    "total": "الطلب #{orderId:int} الإجمالي: {amount:decimal:C} (بتاريخ {placedAt:DateTimeOffset:yyyy-MM-dd})."
+  },
+  "notifications": {
+    "inbox": "{gender, select, female{{count, plural, zero{لا توجد رسائل جديدة.} one{تلقت رسالة جديدة واحدة.} two{تلقت رسالتين جديدتين.} few{تلقت # رسائل جديدة.} many{تلقت # رسالة جديدة.} other{تلقت # رسالة جديدة.}}} male{{count, plural, zero{لا توجد رسائل جديدة.} one{تلقى رسالة جديدة واحدة.} two{تلقى رسالتين جديدتين.} few{تلقى # رسائل جديدة.} many{تلقى # رسالة جديدة.} other{تلقى # رسالة جديدة.}}} other{{count, plural, zero{لا توجد رسائل جديدة.} one{تم استلام رسالة جديدة واحدة.} two{تم استلام رسالتين جديدتين.} few{تم استلام # رسائل جديدة.} many{تم استلام # رسالة جديدة.} other{تم استلام # رسالة جديدة.}}}}"
+  },
+  "problem": {
+    "forbidden": {
+      "title": "تم رفض الوصول",
+      "detail": "الحساب {userName} لا يملك صلاحية الوصول إلى هذا المورد."
+    }
+  },
+  "audit": {
+    "user": {
+      "role_changed": "قام {actor} بتغيير دور {target} إلى {newRole} في مساحة العمل {scope}."
+    }
+  },
+  "pages": {
+    "hero": {
+      "welcome": "مرحباً بعودتك، {userName}!"
+    }
+  }
+}

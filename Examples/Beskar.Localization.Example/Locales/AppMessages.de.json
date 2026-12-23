@@ -1,0 +1,33 @@
+{
+  "auth": {
+    "errors": {
+      "invalid_token": "Ihre Sitzung oder Ihr Zugriffstoken ist ungültig oder abgelaufen.",
+      "forbidden": "Sie haben keine Berechtigung für diese Aktion."
+    }
+  },
+  "cart": {
+    "items": "{count, plural, =0{Ihr Warenkorb ist leer.} one{Sie haben # Artikel im Warenkorb.} other{Sie haben # Artikel im Warenkorb.}}",
+    "social_likes": "{count, plural, offset:1 =0{Noch niemandem gefällt das.} =1{{author} gefällt das.} one{{author} und # weiterer Person gefällt das.} other{{author} und # weiteren Personen gefällt das.}}",
+    "rank": "Sie haben den {rank, selectordinal, other{#.}} Platz erreicht!",
+    "total": "Bestellung #{orderId:int} Gesamtbetrag: {amount:decimal:C} (aufgegeben am {placedAt:DateTimeOffset:yyyy-MM-dd})."
+  },
+  "notifications": {
+    "inbox": "{gender, select, female{{count, plural, one{Sie hat # neue Nachricht erhalten.} other{Sie hat # neue Nachrichten erhalten.}}} male{{count, plural, one{Er hat # neue Nachricht erhalten.} other{Er hat # neue Nachrichten erhalten.}}} other{{count, plural, one{Es wurde # neue Nachricht empfangen.} other{Es wurden # neue Nachrichten empfangen.}}}}"
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Zugriff verweigert",
+      "detail": "Das Konto {userName} hat keine Berechtigung für diese Ressource."
+    }
+  },
+  "audit": {
+    "user": {
+      "role_changed": "{actor} änderte die Rolle von {target} zu {newRole} im Bereich {scope}."
+    }
+  },
+  "pages": {
+    "hero": {
+      "welcome": "Willkommen zurück, {userName}!"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "auth": {
+    "errors": {
+      "invalid_token": "Twoja sesja lub token dostępu jest nieprawidłowy lub wygasł.",
+      "forbidden": "Nie masz uprawnień do wykonania tej operacji."
+    }
+  },
+  "cart": {
+    "items": "{count, plural, =0{Twój koszyk jest pusty.} one{Masz # produkt w koszyku.} few{Masz # produkty w koszyku.} many{Masz # produktów w koszyku.} other{Masz # produktu w koszyku.}}",
+    "social_likes": "{count, plural, offset:1 =0{Nikt jeszcze tego nie polubił.} =1{{author} polubił(a) to.} one{{author} i # inna osoba polubili to.} few{{author} i # inne osoby polubili to.} many{{author} i # innych osób polubiło to.} other{{author} i # innych osób polubiło to.}}",
+    "rank": "Zająłeś {rank, selectordinal, other{#.}} miejsce!",
+    "total": "Zamówienie #{orderId:int} razem: {amount:decimal:C} (złożono {placedAt:DateTimeOffset:yyyy-MM-dd})."
+  },
+  "notifications": {
+    "inbox": "{gender, select, female{{count, plural, one{Otrzymała # nową wiadomość.} few{Otrzymała # nowe wiadomości.} many{Otrzymała # nowych wiadomości.} other{Otrzymała # nowej wiadomości.}}} male{{count, plural, one{Otrzymał # nową wiadomość.} few{Otrzymał # nowe wiadomości.} many{Otrzymał # nowych wiadomości.} other{Otrzymał # nowej wiadomości.}}} other{{count, plural, one{Otrzymano # nową wiadomość.} few{Otrzymano # nowe wiadomości.} many{Otrzymano # nowych wiadomości.} other{Otrzymano # nowej wiadomości.}}}}"
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Odmowa dostępu",
+      "detail": "Konto {userName} nie ma uprawnień do tego zasobu."
+    }
+  },
+  "audit": {
+    "user": {
+      "role_changed": "{actor} zmienił rolę użytkownika {target} na {newRole} w obszarze {scope}."
+    }
+  },
+  "pages": {
+    "hero": {
+      "welcome": "Witaj ponownie, {userName}!"
+    }
+  }
+}

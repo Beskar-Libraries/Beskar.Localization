@@ -1,0 +1,36 @@
+{
+  "auth": {
+    "errors": {
+      "invalid_token": {
+        "value": "Your session or access token is invalid or expired.",
+        "description": "Returned when bearer or cookie authentication fails."
+      },
+      "forbidden": "You do not have permission to perform this action."
+    }
+  },
+  "cart": {
+    "items": "{count, plural, =0{Your cart is empty.} one{You have # item in your cart.} other{You have # items in your cart.}}",
+    "social_likes": "{count, plural, offset:1 =0{Nobody liked this yet.} =1{{author} liked this.} one{{author} and # other person liked this.} other{{author} and # others liked this.}}",
+    "rank": "You finished in {rank, selectordinal, one{#st} two{#nd} few{#rd} other{#th}} place!",
+    "total": "Order #{orderId:int} total: {amount:decimal:C} (placed {placedAt:DateTimeOffset:yyyy-MM-dd})."
+  },
+  "notifications": {
+    "inbox": "{gender, select, female{{count, plural, one{She received # new message.} other{She received # new messages.}}} male{{count, plural, one{He received # new message.} other{He received # new messages.}}} other{{count, plural, one{They received # new message.} other{They received # new messages.}}}}"
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Access denied",
+      "detail": "Account {userName} does not have permission to access this resource."
+    }
+  },
+  "audit": {
+    "user": {
+      "role_changed": "{actor} changed role of {target} to {newRole} in workspace {scope}."
+    }
+  },
+  "pages": {
+    "hero": {
+      "welcome": "Welcome back, {userName}!"
+    }
+  }
+}

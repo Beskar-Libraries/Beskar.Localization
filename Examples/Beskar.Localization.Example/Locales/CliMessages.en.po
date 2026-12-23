@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. Greeting displayed in CLI output
+msgctxt "cli"
+msgid "greeting"
+msgstr "Hello, {name}!"
+
+#. File transfer counter with CLDR plural rules
+msgctxt "cli"
+msgid "files"
+msgid_plural "files_plural"
+msgstr[0] "Transferred # file."
+msgstr[1] "Transferred # files."
