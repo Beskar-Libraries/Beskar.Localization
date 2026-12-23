@@ -1,0 +1,14 @@
+{
+  "audit": {
+    "team": {
+      "role": {
+        "promoted": "{actor} beförderte {target} zur Rolle {newRole} im Bereich {scope}."
+      }
+    },
+    "billing": {
+      "order": {
+        "refunded": "{actor} erstattete Bestellung {target} ({amount:decimal:N2} {currency}, {itemCount, plural, one{# Artikel} other{# Artikel}})."
+      }
+    }
+  }
+}

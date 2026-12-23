@@ -1,0 +1,14 @@
+{
+  "audit": {
+    "team": {
+      "role": {
+        "promoted": "قام {actor} بترقية {target} إلى دور {newRole} في مساحة العمل {scope}."
+      }
+    },
+    "billing": {
+      "order": {
+        "refunded": "أعاد {actor} مبلغ الطلب {target} ({amount:decimal:N2} {currency}، {itemCount, plural, zero{لا عناصر} one{عنصر واحد} two{عنصران} few{# عناصر} many{# عنصراً} other{# عنصر}})."
+      }
+    }
+  }
+}

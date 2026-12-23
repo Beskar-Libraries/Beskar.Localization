@@ -167,6 +167,7 @@ Runnable end-to-end samples live in [`Examples/`](https://github.com/Beskar-Libr
 
 - [**Console Showcase**](https://github.com/Beskar-Libraries/Beskar.Localization/tree/main/Examples/Beskar.Localization.Example): JSON and GNU Gettext PO compile-time catalogs, `IBufferWriter<char>` and UTF-8 streaming, English/German/Polish/Arabic CLDR plurals, offset plurals, nested `select`+`plural`, ordinals, pseudo-locales, tenant overrides, and `Pipelines` / `Audit` / `Pages` / `AspNetCore` adapters.
 - [**ASP.NET Core Minimal API**](https://github.com/Beskar-Libraries/Beskar.Localization/tree/main/Examples/Beskar.Localization.Example.AspNetCore): Full Kestrel server with `UseBeskarLocalization()`, `X-Tenant-Id` override resolution, direct `HttpResponse.BodyWriter` UTF-8 plural streaming, typed currency formatting, localized RFC 9457 ProblemDetails, and RTL/LTR HTML pages with canonical and `hreflang` links.
+- [**Beskar.Audit Compliance Trail**](https://github.com/Beskar-Libraries/Beskar.Localization/tree/main/Examples/Beskar.Localization.Example.Audit): End-to-end `Beskar.Audit` + `Beskar.Localization.Audit` integration featuring source-generated `[AuditEvent]` records, SHA-256 hash chaining, `IAuditBuilder.UseBeskarLocalization()`, per-tenant wording overrides, multi-language re-rendering, translation coverage auditing, and localized CSV export.
 
 ---
 
