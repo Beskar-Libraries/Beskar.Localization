@@ -1,0 +1,19 @@
+{
+  "auth": {
+    "forbidden": "Zugriff verweigert."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Verboten",
+      "detail": "Ressource {resource} ist eingeschränkt."
+    }
+  },
+  "audit": {
+    "order": {
+      "created": "{actor} erstellte Bestellung {orderId} über {amount:decimal:N2}."
+    }
+  },
+  "pages": {
+    "greeting": "Hallo {name}!"
+  }
+}

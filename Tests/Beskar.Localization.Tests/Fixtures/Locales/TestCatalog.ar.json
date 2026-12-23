@@ -1,0 +1,11 @@
+{
+  "welcome": "مرحباً {name}!",
+  "static_notice": "النظام يعمل.",
+  "orders": {
+    "items": "{count, plural, zero{لا عناصر} one{عنصر واحد} two{عنصران} few{# عناصر} many{# عنصراً} other{# عنصر}}",
+    "social": "{count, plural, offset:1 =0{لا أحد} =1{{author}} zero{{author}} one{{author} + آخر} two{{author} + آخران} few{{author} + # آخرين} many{{author} + # آخر} other{{author} + # آخر}}",
+    "rank": "{rank, selectordinal, other{#}}",
+    "receipt": "طلب {id:Guid} بمبلغ {amount:decimal:N2} بتاريخ {when:DateOnly:yyyy-MM-dd} نشط={active:bool}"
+  },
+  "inbox": "{gender, select, female{{count, plural, zero{0} one{1} two{2} few{#} many{#} other{#}}} male{{count, plural, zero{0} one{1} two{2} few{#} many{#} other{#}}} other{{count, plural, zero{0} one{1} two{2} few{#} many{#} other{#}}}}"
+}

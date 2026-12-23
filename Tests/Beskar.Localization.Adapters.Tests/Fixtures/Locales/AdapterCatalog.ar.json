@@ -1,0 +1,19 @@
+{
+  "auth": {
+    "forbidden": "تم رفض الوصول."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "محظور",
+      "detail": "المورد {resource} مقيد."
+    }
+  },
+  "audit": {
+    "order": {
+      "created": "أنشأ {actor} الطلب {orderId} بمبلغ {amount:decimal:N2}."
+    }
+  },
+  "pages": {
+    "greeting": "مرحباً {name}!"
+  }
+}

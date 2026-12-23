@@ -1,0 +1,11 @@
+{
+  "welcome": "Cześć, {name}!",
+  "static_notice": "System działa.",
+  "orders": {
+    "items": "{count, plural, =0{Brak pozycji} one{# pozycja} few{# pozycje} many{# pozycji} other{# pozycji}}",
+    "social": "{count, plural, offset:1 =0{Nikt} =1{{author}} one{{author} + # osoba} few{{author} + # osoby} many{{author} + # osób} other{{author} + # osób}}",
+    "rank": "{rank, selectordinal, other{#.}}",
+    "receipt": "Zamówienie {id:Guid} na {amount:decimal:N2} dnia {when:DateOnly:yyyy-MM-dd} aktywne={active:bool}"
+  },
+  "inbox": "{gender, select, female{{count, plural, one{Ma # wiad.} few{Ma # wiad.} many{Ma # wiad.} other{Ma # wiad.}}} male{{count, plural, one{Ma # wiad.} few{Ma # wiad.} many{Ma # wiad.} other{Ma # wiad.}}} other{{count, plural, one{Jest # wiad.} few{Są # wiad.} many{Jest # wiad.} other{Jest # wiad.}}}}"
+}

@@ -84,26 +84,21 @@ public static class LocaleTagNormalizer
       }
 
       var slice = normalizedTag;
+      var dash = slice.LastIndexOf('-');
 
-      while (true)
+      if (dash <= 0)
       {
-         var dash = slice.LastIndexOf('-');
-
-         if (dash <= 0)
-         {
-            return [];
-         }
-
-         slice = slice[..dash];
-
-         if (slice.Length > 2 && slice[^2] == '-')
-         {
-            slice = slice[..^2];
-            continue;
-         }
-
-         return slice;
+         return [];
       }
+
+      slice = slice[..dash];
+
+      while (slice.Length > 2 && slice[^2] == '-')
+      {
+         slice = slice[..^2];
+      }
+
+      return slice.Length > 1 ? slice : [];
    }
 
    /// <summary>Extracts the primary language subtag (before the first <c>'-'</c> or <c>'_'</c>).</summary>

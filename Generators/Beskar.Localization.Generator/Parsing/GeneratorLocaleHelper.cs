@@ -151,27 +151,21 @@ internal static class GeneratorLocaleHelper
 
    public static string? GetParent(string normalizedTag)
    {
-      var slice = normalizedTag;
+      var dash = normalizedTag.LastIndexOf('-');
 
-      while (true)
+      if (dash <= 0)
       {
-         var dash = slice.LastIndexOf('-');
-
-         if (dash <= 0)
-         {
-            return null;
-         }
-
-         slice = slice.Substring(0, dash);
-
-         if (slice.Length > 2 && slice[slice.Length - 2] == '-')
-         {
-            slice = slice.Substring(0, slice.Length - 2);
-            continue;
-         }
-
-         return slice;
+         return null;
       }
+
+      var slice = normalizedTag.Substring(0, dash);
+
+      while (slice.Length > 2 && slice[slice.Length - 2] == '-')
+      {
+         slice = slice.Substring(0, slice.Length - 2);
+      }
+
+      return slice.Length > 1 ? slice : null;
    }
 
    public static string[] GetRequiredCardinalCategories(string normalizedLocale)

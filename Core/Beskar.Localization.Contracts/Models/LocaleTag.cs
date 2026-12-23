@@ -97,25 +97,18 @@ public readonly struct LocaleTag
       }
 
       var slice = Canonical.AsSpan();
+      var dash = slice.LastIndexOf('-');
 
-      while (true)
+      if (dash <= 0)
       {
-         var dash = slice.LastIndexOf('-');
+         return Empty;
+      }
 
-         if (dash <= 0)
-         {
-            return Empty;
-         }
+      slice = slice[..dash];
 
-         slice = slice[..dash];
-
-         if (slice.Length > 2 && slice[^2] == '-')
-         {
-            slice = slice[..^2];
-            continue;
-         }
-
-         break;
+      while (slice.Length > 2 && slice[^2] == '-')
+      {
+         slice = slice[..^2];
       }
 
       return TryParse(slice, CultureInfo.InvariantCulture, out var parent) ? parent : Empty;

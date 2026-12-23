@@ -323,16 +323,10 @@ internal static class MessageTemplateParser
          var remainder = expr.Substring(colon + 1).Trim();
          var secondColon = remainder.IndexOf(':');
 
-         if (secondColon >= 0)
+         if (secondColon >= 0 && TryParseTypeKeyword(remainder.Substring(0, secondColon).Trim(), out var explicitType))
          {
-            var typeToken = remainder.Substring(0, secondColon).Trim();
+            type = explicitType;
             format = remainder.Substring(secondColon + 1).Trim();
-
-            if (!TryParseTypeKeyword(typeToken, out type))
-            {
-               errorMessage = $"Unknown placeholder type '{typeToken}' for '{name}'.";
-               return false;
-            }
          }
          else if (TryParseTypeKeyword(remainder, out var parsedType))
          {

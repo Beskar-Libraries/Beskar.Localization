@@ -1,0 +1,15 @@
+msgid ""
+msgstr ""
+"Language: pl\n"
+
+msgctxt "ui"
+msgid "save"
+msgstr "Zapisz"
+
+msgctxt "ui"
+msgid "files"
+msgid_plural "files_plural"
+msgstr[0] "# plik"
+msgstr[1] "# pliki"
+msgstr[2] "# plików"
+msgstr[3] "# pliku"

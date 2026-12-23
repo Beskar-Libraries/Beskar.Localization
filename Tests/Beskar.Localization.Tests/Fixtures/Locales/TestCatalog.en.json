@@ -1,0 +1,11 @@
+{
+  "welcome": "Hello, {name}!",
+  "static_notice": "System operational.",
+  "orders": {
+    "items": "{count, plural, =0{No items} one{# item} other{# items}}",
+    "social": "{count, plural, offset:1 =0{None} =1{{author}} one{{author} + # other} other{{author} + # others}}",
+    "rank": "{rank, selectordinal, one{#st} two{#nd} few{#rd} other{#th}}",
+    "receipt": "Order {id:Guid} for {amount:decimal:N2} on {when:DateOnly:yyyy-MM-dd} active={active:bool}"
+  },
+  "inbox": "{gender, select, female{{count, plural, one{She has # msg} other{She has # msgs}}} male{{count, plural, one{He has # msg} other{He has # msgs}}} other{{count, plural, one{They have # msg} other{They have # msgs}}}}"
+}

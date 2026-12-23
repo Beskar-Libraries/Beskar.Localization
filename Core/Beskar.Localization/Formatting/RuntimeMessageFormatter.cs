@@ -320,7 +320,7 @@ public static class RuntimeMessageFormatter
          var remainder = expression[(colon + 1)..].Trim();
          var secondColon = remainder.IndexOf(':');
 
-         if (secondColon >= 0)
+         if (secondColon >= 0 && IsKnownTypeKeyword(remainder[..secondColon].Trim()))
          {
             format = remainder[(secondColon + 1)..].Trim();
          }

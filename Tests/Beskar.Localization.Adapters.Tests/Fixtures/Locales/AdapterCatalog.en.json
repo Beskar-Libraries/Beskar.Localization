@@ -1,0 +1,19 @@
+{
+  "auth": {
+    "forbidden": "Access denied."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Forbidden",
+      "detail": "Resource {resource} is restricted."
+    }
+  },
+  "audit": {
+    "order": {
+      "created": "{actor} created order {orderId} for {amount:decimal:N2}."
+    }
+  },
+  "pages": {
+    "greeting": "Hello {name}!"
+  }
+}
