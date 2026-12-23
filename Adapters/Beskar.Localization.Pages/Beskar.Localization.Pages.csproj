@@ -13,8 +13,4 @@
       <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" PrivateAssets="none" />
    </ItemGroup>
 
-   <ItemGroup>
-      <PackageReference Include="Beskar.Memory" />
-   </ItemGroup>
-
 </Project>
