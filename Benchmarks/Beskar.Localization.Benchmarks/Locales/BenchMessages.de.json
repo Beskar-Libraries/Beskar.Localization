@@ -1,0 +1,7 @@
+{
+  "greeting": "Hallo, {name}!",
+  "cart": {
+    "items": "{count, plural, =0{Leerer Warenkorb} one{# Artikel} other{# Artikel}}"
+  },
+  "static_error": "Ihre Sitzung oder Ihr Zugriffstoken ist ungültig oder abgelaufen."
+}

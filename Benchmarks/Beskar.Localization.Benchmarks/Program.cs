@@ -1,1 +1,4 @@
-Console.WriteLine("Beskar.Localization.Benchmarks skeleton");
+using BenchmarkDotNet.Running;
+using Beskar.Localization.Benchmarks;
+
+BenchmarkRunner.Run<LocalizationBenchmarks>(args: args);
