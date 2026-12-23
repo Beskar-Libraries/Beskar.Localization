@@ -29,6 +29,7 @@
    </Folder>
    <Folder Name="/Examples/">
       <Project Path="Examples/Beskar.Localization.Example/Beskar.Localization.Example.csproj" />
+      <Project Path="Examples/Beskar.Localization.Example.AspNetCore/Beskar.Localization.Example.AspNetCore.csproj" />
    </Folder>
    <Folder Name="/Benchmarks/">
       <Project Path="Benchmarks/Beskar.Localization.Benchmarks/Beskar.Localization.Benchmarks.csproj" />

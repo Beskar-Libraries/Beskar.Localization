@@ -1,0 +1,21 @@
+{
+  "greeting": {
+    "welcome": "مرحباً، {name}!"
+  },
+  "cart": {
+    "items": "{count, plural, zero{سلة التسوق فارغة.} one{لديك عنصر واحد في سلة التسوق.} two{لديك عنصران في سلة التسوق.} few{لديك # عناصر في سلة التسوق.} many{لديك # عنصراً في سلة التسوق.} other{لديك # عنصر في سلة التسوق.}}"
+  },
+  "orders": {
+    "summary": "الطلب #{orderId:int} الإجمالي: {amount:decimal:C}."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "تم رفض الوصول",
+      "detail": "ليس لديك إذن للوصول إلى {resource}."
+    }
+  },
+  "pages": {
+    "title": "وثائق Beskar.Localization",
+    "subtitle": "توطين قوي الأنواع في وقت الترجمة لـ {name}."
+  }
+}

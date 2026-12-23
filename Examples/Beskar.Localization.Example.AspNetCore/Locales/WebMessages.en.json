@@ -1,0 +1,21 @@
+{
+  "greeting": {
+    "welcome": "Welcome, {name}!"
+  },
+  "cart": {
+    "items": "{count, plural, =0{Your cart is empty.} one{You have # item in your cart.} other{You have # items in your cart.}}"
+  },
+  "orders": {
+    "summary": "Order #{orderId:int} total: {amount:decimal:C}."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Access denied",
+      "detail": "You do not have permission to access {resource}."
+    }
+  },
+  "pages": {
+    "title": "Beskar.Localization Documentation",
+    "subtitle": "Compile-time strongly-typed localization for {name}."
+  }
+}

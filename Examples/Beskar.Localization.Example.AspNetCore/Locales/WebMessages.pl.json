@@ -1,0 +1,21 @@
+{
+  "greeting": {
+    "welcome": "Witaj, {name}!"
+  },
+  "cart": {
+    "items": "{count, plural, =0{Twój koszyk jest pusty.} one{Masz # produkt w koszyku.} few{Masz # produkty w koszyku.} many{Masz # produktów w koszyku.} other{Masz # produktu w koszyku.}}"
+  },
+  "orders": {
+    "summary": "Zamówienie #{orderId:int} razem: {amount:decimal:C}."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Odmowa dostępu",
+      "detail": "Nie masz uprawnień do zasobu {resource}."
+    }
+  },
+  "pages": {
+    "title": "Dokumentacja Beskar.Localization",
+    "subtitle": "Silnie typowana lokalizacja w czasie kompilacji dla {name}."
+  }
+}

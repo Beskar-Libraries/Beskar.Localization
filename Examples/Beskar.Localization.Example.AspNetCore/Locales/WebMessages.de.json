@@ -1,0 +1,21 @@
+{
+  "greeting": {
+    "welcome": "Willkommen, {name}!"
+  },
+  "cart": {
+    "items": "{count, plural, =0{Ihr Warenkorb ist leer.} one{Sie haben # Artikel im Warenkorb.} other{Sie haben # Artikel im Warenkorb.}}"
+  },
+  "orders": {
+    "summary": "Bestellung #{orderId:int} Gesamtbetrag: {amount:decimal:C}."
+  },
+  "problem": {
+    "forbidden": {
+      "title": "Zugriff verweigert",
+      "detail": "Sie haben keine Berechtigung für {resource}."
+    }
+  },
+  "pages": {
+    "title": "Beskar.Localization Dokumentation",
+    "subtitle": "Typsichere Kompilierzeit-Lokalisierung für {name}."
+  }
+}
