@@ -29,7 +29,7 @@ public sealed class LocalizedRouteResolver
    {
       ArgumentNullException.ThrowIfNull(supportedLocales);
 
-      if (!string.IsNullOrEmpty(baseOrigin) && baseOrigin.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0)
+      if (!string.IsNullOrEmpty(baseOrigin) && ContainsControlChars(baseOrigin.AsSpan()))
       {
          throw new ArgumentException("Base origin must not contain control characters.", nameof(baseOrigin));
       }
@@ -46,12 +46,12 @@ public sealed class LocalizedRouteResolver
    /// </summary>
    public (LocaleTag Locale, string LogicalPath, bool HadExplicitLocalePrefix) ParsePath(ReadOnlySpan<char> requestPath)
    {
-      var trimmed = requestPath.Trim();
-
-      if (trimmed.IndexOfAny('\r', '\n', '\0') >= 0)
+      if (ContainsControlChars(requestPath))
       {
          throw new ArgumentException("Request path must not contain control characters.", nameof(requestPath));
       }
+
+      var trimmed = requestPath.Trim();
 
       if (trimmed.IsEmpty || trimmed.Equals("/", StringComparison.Ordinal))
       {
@@ -164,6 +164,11 @@ public sealed class LocalizedRouteResolver
 
    private static string NormalizeLogicalPath(ReadOnlySpan<char> path)
    {
+      if (ContainsControlChars(path))
+      {
+         throw new ArgumentException("Logical page path must not contain control characters.", nameof(path));
+      }
+
       var trimmed = path.Trim();
 
       if (trimmed.IsEmpty || trimmed.Equals("/", StringComparison.Ordinal))
@@ -171,11 +176,21 @@ public sealed class LocalizedRouteResolver
          return "/";
       }
 
-      if (trimmed.IndexOfAny('\r', '\n', '\0') >= 0)
+      return trimmed[0] == '/' ? trimmed.ToString() : "/" + trimmed.ToString();
+   }
+
+   private static bool ContainsControlChars(ReadOnlySpan<char> span)
+   {
+      for (var i = 0; i < span.Length; i++)
       {
-         throw new ArgumentException("Logical page path must not contain control characters.", nameof(path));
+         var ch = span[i];
+
+         if (ch < ' ' || ch == '\x7F')
+         {
+            return true;
+         }
       }
 
-      return trimmed[0] == '/' ? trimmed.ToString() : "/" + trimmed.ToString();
+      return false;
    }
 }

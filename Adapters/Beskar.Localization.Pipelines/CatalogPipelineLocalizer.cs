@@ -46,6 +46,12 @@ public sealed class CatalogPipelineLocalizer : IPipelineLocalizer
 
       var localeSpan = language is null ? [] : language.AsSpan();
       var keySpan = key.AsSpan();
+
+      if (_fallback is null)
+      {
+         return _formatter.Format(localeSpan, keySpan);
+      }
+
       var buffer = CharBufferWriterPool.Rent();
 
       try
@@ -60,9 +66,7 @@ public sealed class CatalogPipelineLocalizer : IPipelineLocalizer
          CharBufferWriterPool.Return(buffer);
       }
 
-      return _fallback is not null
-         ? _fallback.GetString(language ?? string.Empty, key)
-         : _formatter.Format(localeSpan, keySpan);
+      return _fallback.GetString(language ?? string.Empty, key);
    }
 
    private static DictionaryPipelineLocalizer CreateDefaultFallback(ILocalizationCatalogRegistry registry)

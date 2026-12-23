@@ -16,10 +16,11 @@ public static class LocalizedPipelineErrors
       ReadOnlySpan<char> locale,
       string code,
       ReadOnlySpan<char> messageKey,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.Validation(code, formatter.Format(locale, messageKey, arguments));
+      return PipelineError.Validation(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId));
    }
 
    /// <summary>Creates a localized unauthorized <see cref="PipelineError"/>.</summary>
@@ -28,10 +29,11 @@ public static class LocalizedPipelineErrors
       ReadOnlySpan<char> locale,
       string code,
       ReadOnlySpan<char> messageKey,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.Unauthorized(code, formatter.Format(locale, messageKey, arguments));
+      return PipelineError.Unauthorized(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId));
    }
 
    /// <summary>Creates a localized forbidden <see cref="PipelineError"/>.</summary>
@@ -40,10 +42,11 @@ public static class LocalizedPipelineErrors
       ReadOnlySpan<char> locale,
       string code,
       ReadOnlySpan<char> messageKey,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.Forbidden(code, formatter.Format(locale, messageKey, arguments));
+      return PipelineError.Forbidden(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId));
    }
 
    /// <summary>Creates a localized not-found <see cref="PipelineError"/>.</summary>
@@ -52,10 +55,11 @@ public static class LocalizedPipelineErrors
       ReadOnlySpan<char> locale,
       string code,
       ReadOnlySpan<char> messageKey,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.NotFound(code, formatter.Format(locale, messageKey, arguments));
+      return PipelineError.NotFound(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId));
    }
 
    /// <summary>Creates a localized conflict <see cref="PipelineError"/>.</summary>
@@ -64,10 +68,11 @@ public static class LocalizedPipelineErrors
       ReadOnlySpan<char> locale,
       string code,
       ReadOnlySpan<char> messageKey,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.Conflict(code, formatter.Format(locale, messageKey, arguments));
+      return PipelineError.Conflict(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId));
    }
 
    /// <summary>Creates a localized rate-limited <see cref="PipelineError"/>.</summary>
@@ -77,10 +82,11 @@ public static class LocalizedPipelineErrors
       string code,
       ReadOnlySpan<char> messageKey,
       int retryAfterSeconds,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.RateLimited(code, formatter.Format(locale, messageKey, arguments), retryAfterSeconds);
+      return PipelineError.RateLimited(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId), retryAfterSeconds);
    }
 
    /// <summary>Creates a localized service-unavailable <see cref="PipelineError"/>.</summary>
@@ -90,10 +96,11 @@ public static class LocalizedPipelineErrors
       string code,
       ReadOnlySpan<char> messageKey,
       int? retryAfterSeconds = null,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.Unavailable(code, formatter.Format(locale, messageKey, arguments), retryAfterSeconds);
+      return PipelineError.Unavailable(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId), retryAfterSeconds);
    }
 
    /// <summary>Creates a localized unexpected <see cref="PipelineError"/>.</summary>
@@ -102,9 +109,10 @@ public static class LocalizedPipelineErrors
       ReadOnlySpan<char> locale,
       string code,
       ReadOnlySpan<char> messageKey,
-      ReadOnlySpan<LocalizationArgument> arguments = default)
+      ReadOnlySpan<LocalizationArgument> arguments = default,
+      ReadOnlySpan<char> scopeId = default)
    {
       ArgumentNullException.ThrowIfNull(formatter);
-      return PipelineError.Unexpected(code, formatter.Format(locale, messageKey, arguments));
+      return PipelineError.Unexpected(code, formatter.Format(locale, messageKey, arguments, scopeId: scopeId));
    }
 }

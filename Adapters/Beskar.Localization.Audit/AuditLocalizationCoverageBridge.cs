@@ -29,13 +29,14 @@ public static class AuditLocalizationCoverageBridge
       var translated = 0;
       var languageSpan = language.AsSpan();
       var hasLocale = localizationCatalog.ContainsLocale(languageSpan);
+      var missingInLocale = hasLocale ? BuildMissingKeySet(localizationCatalog, languageSpan) : null;
       var prefix = (keyPrefix ?? string.Empty).AsSpan();
 
       for (var i = 0; i < events.Count; i++)
       {
          var code = events[i].EventCode;
 
-         if (hasLocale && HasEventTranslation(localizationCatalog, languageSpan, prefix, code.AsSpan()))
+         if (hasLocale && HasEventTranslation(localizationCatalog, languageSpan, prefix, code.AsSpan(), missingInLocale))
          {
             translated++;
          }
@@ -64,12 +65,13 @@ public static class AuditLocalizationCoverageBridge
       var translated = 0;
       var languageSpan = language.AsSpan();
       var prefix = (keyPrefix ?? string.Empty).AsSpan();
+      var missingCache = new Dictionary<ILocalizationCatalog, HashSet<string>?>(ReferenceEqualityComparer.Instance);
 
       for (var i = 0; i < events.Count; i++)
       {
          var code = events[i].EventCode;
 
-         if (HasEventTranslationInRegistry(registry, languageSpan, prefix, code.AsSpan()))
+         if (HasEventTranslationInRegistry(registry, languageSpan, prefix, code.AsSpan(), missingCache))
          {
             translated++;
          }
@@ -82,11 +84,51 @@ public static class AuditLocalizationCoverageBridge
       return new AuditTranslationCoverage(language, translated, events.Count, missing);
    }
 
+   private static HashSet<string>? BuildMissingKeySet(ILocalizationCatalog catalog, ReadOnlySpan<char> language)
+   {
+      var resolved = catalog.ResolveLocale(language);
+      var report = catalog.GetCoverageReport();
+
+      if (!report.MissingKeysByLocale.TryGetValue(resolved, out var missingList) || missingList.Count == 0)
+      {
+         return null;
+      }
+
+      var set = new HashSet<string>(missingList.Count, StringComparer.Ordinal);
+
+      for (var i = 0; i < missingList.Count; i++)
+      {
+         set.Add(missingList[i]);
+      }
+
+      return set;
+   }
+
+   private static bool IsKeyTranslatedInLocale(
+      ILocalizationCatalog catalog,
+      ReadOnlySpan<char> language,
+      ReadOnlySpan<char> key,
+      HashSet<string>? missingInLocale)
+   {
+      if (!catalog.ContainsKey(key))
+      {
+         return false;
+      }
+
+      if (missingInLocale is not null && missingInLocale.GetAlternateLookup<ReadOnlySpan<char>>().Contains(key))
+      {
+         return false;
+      }
+
+      return catalog.TryGetRawTemplate(language, key, out _);
+   }
+
    private static bool HasEventTranslation(
       ILocalizationCatalog catalog,
       ReadOnlySpan<char> language,
       ReadOnlySpan<char> prefix,
-      ReadOnlySpan<char> eventCode)
+      ReadOnlySpan<char> eventCode,
+      HashSet<string>? missingInLocale)
    {
       if (!prefix.IsEmpty)
       {
@@ -99,20 +141,21 @@ public static class AuditLocalizationCoverageBridge
          prefix.CopyTo(owner.Span);
          eventCode.CopyTo(owner.Span[prefix.Length..]);
 
-         if (catalog.TryGetRawTemplate(language, owner.Span, out _))
+         if (IsKeyTranslatedInLocale(catalog, language, owner.Span, missingInLocale))
          {
             return true;
          }
       }
 
-      return catalog.TryGetRawTemplate(language, eventCode, out _);
+      return IsKeyTranslatedInLocale(catalog, language, eventCode, missingInLocale);
    }
 
    private static bool HasEventTranslationInRegistry(
       ILocalizationCatalogRegistry registry,
       ReadOnlySpan<char> language,
       ReadOnlySpan<char> prefix,
-      ReadOnlySpan<char> eventCode)
+      ReadOnlySpan<char> eventCode,
+      Dictionary<ILocalizationCatalog, HashSet<string>?> missingCache)
    {
       if (!prefix.IsEmpty)
       {
@@ -127,16 +170,39 @@ public static class AuditLocalizationCoverageBridge
 
          if (registry.TryFindCatalogForKey(owner.Span, out var prefixedCatalog)
             && prefixedCatalog is not null
-            && prefixedCatalog.ContainsLocale(language)
-            && prefixedCatalog.TryGetRawTemplate(language, owner.Span, out _))
+            && prefixedCatalog.ContainsLocale(language))
          {
-            return true;
+            var missing = GetOrBuildMissingSet(prefixedCatalog, language, missingCache);
+
+            if (IsKeyTranslatedInLocale(prefixedCatalog, language, owner.Span, missing))
+            {
+               return true;
+            }
          }
       }
 
-      return registry.TryFindCatalogForKey(eventCode, out var directCatalog)
+      if (registry.TryFindCatalogForKey(eventCode, out var directCatalog)
          && directCatalog is not null
-         && directCatalog.ContainsLocale(language)
-         && directCatalog.TryGetRawTemplate(language, eventCode, out _);
+         && directCatalog.ContainsLocale(language))
+      {
+         var missing = GetOrBuildMissingSet(directCatalog, language, missingCache);
+         return IsKeyTranslatedInLocale(directCatalog, language, eventCode, missing);
+      }
+
+      return false;
+   }
+
+   private static HashSet<string>? GetOrBuildMissingSet(
+      ILocalizationCatalog catalog,
+      ReadOnlySpan<char> language,
+      Dictionary<ILocalizationCatalog, HashSet<string>?> cache)
+   {
+      if (!cache.TryGetValue(catalog, out var missing))
+      {
+         missing = BuildMissingKeySet(catalog, language);
+         cache[catalog] = missing;
+      }
+
+      return missing;
    }
 }

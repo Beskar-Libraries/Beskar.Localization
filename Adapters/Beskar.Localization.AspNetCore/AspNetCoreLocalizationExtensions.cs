@@ -20,10 +20,29 @@ public static class AspNetCoreLocalizationExtensions
       {
          ArgumentNullException.ThrowIfNull(builder);
 
-         var options = new RequestLocalizationOptions();
-         configure?.Invoke(options);
+         RequestLocalizationOptions? existing = null;
 
-         builder.Services.Replace(ServiceDescriptor.Singleton(options));
+         for (var i = builder.Services.Count - 1; i >= 0; i--)
+         {
+            if (builder.Services[i].ServiceType == typeof(RequestLocalizationOptions)
+               && builder.Services[i].ImplementationInstance is RequestLocalizationOptions registered)
+            {
+               existing = registered;
+               break;
+            }
+         }
+
+         if (existing is not null)
+         {
+            configure?.Invoke(existing);
+         }
+         else
+         {
+            var options = new RequestLocalizationOptions();
+            configure?.Invoke(options);
+            builder.Services.TryAddSingleton(options);
+         }
+
          return builder;
       }
    }

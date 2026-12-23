@@ -77,7 +77,7 @@ public static class LocalizedProblemDetailsWriter
 
       try
       {
-         await using (var json = new Utf8JsonWriter(buffer))
+         using (var json = new Utf8JsonWriter(buffer))
          {
             json.WriteStartObject();
             json.WriteString("type", type);
