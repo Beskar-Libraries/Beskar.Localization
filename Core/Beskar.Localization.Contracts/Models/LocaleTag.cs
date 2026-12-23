@@ -66,7 +66,7 @@ public readonly struct LocaleTag
    public string HtmlDirection => _direction == TextDirection.RightToLeft ? "rtl" : "ltr";
 
    /// <summary>Gets whether this locale has a parent tag by stripping the trailing BCP-47 subtag.</summary>
-   public bool HasParent => !IsEmpty && Canonical.LastIndexOf('-') > 0;
+   public bool HasParent => !IsEmpty && HasValidParentSlice(Canonical.AsSpan());
 
    private LocaleTag(
       string canonical,
@@ -159,7 +159,20 @@ public readonly struct LocaleTag
    /// <summary>Attempts to parse a BCP-47 locale tag span into a canonicalized <see cref="LocaleTag"/>.</summary>
    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out LocaleTag result)
    {
-      var trimmed = s.Trim();
+      var start = 0;
+      var end = s.Length;
+
+      while (start < end && (s[start] == ' ' || s[start] == '\t'))
+      {
+         start++;
+      }
+
+      while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t'))
+      {
+         end--;
+      }
+
+      var trimmed = s[start..end];
 
       if (trimmed.IsEmpty || trimmed.Length > MaxLength)
       {
@@ -173,6 +186,7 @@ public readonly struct LocaleTag
       var outPos = 0;
       var subtagIndex = 0;
       var inPrivateOrExtension = false;
+      var inPrivateUse = false;
       var lastWasSingleton = false;
       byte languageLength = 0;
       byte scriptStart = 0;
@@ -227,12 +241,17 @@ public readonly struct LocaleTag
                }
 
                inPrivateOrExtension = true;
+               inPrivateUse = true;
                lastWasSingleton = true;
             }
             else
             {
                lastWasSingleton = false;
             }
+         }
+         else if (inPrivateUse)
+         {
+            lastWasSingleton = false;
          }
          else
          {
@@ -242,7 +261,20 @@ public readonly struct LocaleTag
                return false;
             }
 
-            lastWasSingleton = subtag.Length == 1;
+            if (subtag.Length == 1)
+            {
+               lastWasSingleton = true;
+               inPrivateOrExtension = true;
+
+               if (subtag[0] is 'x' or 'X')
+               {
+                  inPrivateUse = true;
+               }
+            }
+            else
+            {
+               lastWasSingleton = false;
+            }
          }
 
          if (outPos > 0)
@@ -437,6 +469,25 @@ public readonly struct LocaleTag
    /// <summary>Checks inequality between two <see cref="LocaleTag"/> values.</summary>
    public static bool operator !=(LocaleTag left, LocaleTag right)
       => !left.Equals(right);
+
+   private static bool HasValidParentSlice(ReadOnlySpan<char> canonical)
+   {
+      var dash = canonical.LastIndexOf('-');
+
+      if (dash <= 0)
+      {
+         return false;
+      }
+
+      var slice = canonical[..dash];
+
+      while (slice.Length > 2 && slice[^2] == '-')
+      {
+         slice = slice[..^2];
+      }
+
+      return slice.Length >= 2;
+   }
 
    private static bool IsValidAsciiSubtag(ReadOnlySpan<char> subtag)
    {

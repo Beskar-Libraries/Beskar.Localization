@@ -8,7 +8,20 @@ public static class LocaleTagNormalizer
    /// <summary>Normalizes a BCP-47 tag span to lowercase hyphenated form inside <paramref name="destination"/> without allocating.</summary>
    public static bool TryNormalize(ReadOnlySpan<char> tag, Span<char> destination, out int charsWritten)
    {
-      var trimmed = tag.Trim();
+      var start = 0;
+      var end = tag.Length;
+
+      while (start < end && (tag[start] == ' ' || tag[start] == '\t'))
+      {
+         start++;
+      }
+
+      while (end > start && (tag[end - 1] == ' ' || tag[end - 1] == '\t'))
+      {
+         end--;
+      }
+
+      var trimmed = tag[start..end];
 
       if (trimmed.IsEmpty || trimmed.Length > destination.Length)
       {

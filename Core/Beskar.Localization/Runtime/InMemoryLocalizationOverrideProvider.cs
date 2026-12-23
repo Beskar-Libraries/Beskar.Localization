@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Beskar.Localization.Contracts.Interfaces;
 using Beskar.Localization.Contracts.Models;
 using Beskar.Localization.Negotiation;
@@ -124,7 +125,7 @@ public sealed class InMemoryLocalizationOverrideProvider : ILocalizationOverride
 
       while (!currentLocale.IsEmpty)
       {
-         var totalLen = scopeId.Length + currentLocale.Length + key.Length + 2;
+         var totalLen = GetCompositeKeyLength(scopeId.Length, currentLocale.Length, key.Length);
 
          if (totalLen <= keyBuf.Length)
          {
@@ -152,11 +153,53 @@ public sealed class InMemoryLocalizationOverrideProvider : ILocalizationOverride
       return false;
    }
 
-   private static string BuildCompositeKey(ReadOnlySpan<char> scopeId, ReadOnlySpan<char> normalizedLocale, ReadOnlySpan<char> key)
-      => string.Create(scopeId.Length + normalizedLocale.Length + key.Length + 2, (scopeId.ToString(), normalizedLocale.ToString(), key.ToString()), static (dest, state) =>
+   private static int GetCompositePrefixLength(int scopeLen, int localeLen)
+      => CountDecimalDigits(scopeLen) + 1 + scopeLen + 1 + CountDecimalDigits(localeLen) + 1 + localeLen + 1;
+
+   private static int GetCompositeKeyLength(int scopeLen, int localeLen, int keyLen)
+      => GetCompositePrefixLength(scopeLen, localeLen) + keyLen;
+
+   private static int CountDecimalDigits(int value)
+   {
+      if (value < 10)
       {
-         WriteCompositeKey(state.Item1.AsSpan(), state.Item2.AsSpan(), state.Item3.AsSpan(), dest);
-      });
+         return 1;
+      }
+
+      if (value < 100)
+      {
+         return 2;
+      }
+
+      if (value < 1000)
+      {
+         return 3;
+      }
+
+      if (value < 10_000)
+      {
+         return 4;
+      }
+
+      var digits = 5;
+      var remaining = value / 10_000;
+
+      while (remaining >= 10)
+      {
+         remaining /= 10;
+         digits++;
+      }
+
+      return digits;
+   }
+
+   private static string BuildCompositeKey(ReadOnlySpan<char> scopeId, ReadOnlySpan<char> normalizedLocale, ReadOnlySpan<char> key)
+   {
+      var totalLen = GetCompositeKeyLength(scopeId.Length, normalizedLocale.Length, key.Length);
+      var chars = new char[totalLen];
+      WriteCompositeKey(scopeId, normalizedLocale, key, chars);
+      return new string(chars);
+   }
 
    private static void WriteCompositeKey(
       ReadOnlySpan<char> scopeId,
@@ -166,13 +209,20 @@ public sealed class InMemoryLocalizationOverrideProvider : ILocalizationOverride
    {
       var pos = 0;
 
+      scopeId.Length.TryFormat(destination[pos..], out var scopeDigits, default, CultureInfo.InvariantCulture);
+      pos += scopeDigits;
+      destination[pos++] = ':';
+
       if (!scopeId.IsEmpty)
       {
-         scopeId.CopyTo(destination);
+         scopeId.CopyTo(destination[pos..]);
          pos += scopeId.Length;
       }
 
       destination[pos++] = '\u001F';
+      normalizedLocale.Length.TryFormat(destination[pos..], out var localeDigits, default, CultureInfo.InvariantCulture);
+      pos += localeDigits;
+      destination[pos++] = ':';
       normalizedLocale.CopyTo(destination[pos..]);
       pos += normalizedLocale.Length;
       destination[pos++] = '\u001F';

@@ -93,7 +93,26 @@ public sealed class RuntimeLocalizationCatalog : ILocalizationCatalog
       for (var i = 0; i < _supportedLocales.Length; i++)
       {
          var loc = _supportedLocales[i];
-         var translated = _byLocale.TryGetValue(loc.Normalized, out var bucket) ? bucket.Count : 0;
+         var translated = 0;
+
+         if (_byLocale.TryGetValue(loc.Normalized, out var bucket))
+         {
+            if (defaultEntries is not null)
+            {
+               foreach (var defaultKey in defaultEntries.Keys)
+               {
+                  if (bucket.ContainsKey(defaultKey))
+                  {
+                     translated++;
+                  }
+               }
+            }
+            else
+            {
+               translated = bucket.Count;
+            }
+         }
+
          descriptors[i] = new LocaleDescriptor(
             loc,
             loc.Direction,
@@ -313,6 +332,15 @@ public sealed class RuntimeLocalizationCatalog : ILocalizationCatalog
 
       for (var i = 0; i < 8; i++)
       {
+         if (TryFindCustomFallback(current.Normalized, out var customNext)
+            && LocaleTag.TryParse(customNext, CultureInfo.InvariantCulture, out var customTag)
+            && seen.Add(customTag.Normalized))
+         {
+            chain.Add(customTag);
+            current = customTag;
+            continue;
+         }
+
          var parent = current.GetParent();
 
          if (parent.IsEmpty || !seen.Add(parent.Normalized))
@@ -330,5 +358,20 @@ public sealed class RuntimeLocalizationCatalog : ILocalizationCatalog
       }
 
       return chain;
+   }
+
+   private bool TryFindCustomFallback(string normalizedSource, out string target)
+   {
+      for (var i = 0; i < _fallbacks.Length; i++)
+      {
+         if (string.Equals(_fallbacks[i].Key, normalizedSource, StringComparison.OrdinalIgnoreCase))
+         {
+            target = _fallbacks[i].Value;
+            return true;
+         }
+      }
+
+      target = string.Empty;
+      return false;
    }
 }

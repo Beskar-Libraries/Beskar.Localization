@@ -30,7 +30,18 @@ public sealed class CompositeLocalizationCatalogRegistry : ILocalizationCatalogR
    {
       ArgumentNullException.ThrowIfNull(catalogs);
 
-      _catalogs = [.. catalogs.Where(static c => c is not null)];
+      var uniqueCatalogs = new List<ILocalizationCatalog>();
+      var seenInstances = new HashSet<ILocalizationCatalog>(ReferenceEqualityComparer.Instance);
+
+      foreach (var item in catalogs)
+      {
+         if (item is not null && seenInstances.Add(item))
+         {
+            uniqueCatalogs.Add(item);
+         }
+      }
+
+      _catalogs = [.. uniqueCatalogs];
 
       var byName = new Dictionary<string, ILocalizationCatalog>(_catalogs.Length, StringComparer.OrdinalIgnoreCase);
       var localeSet = new HashSet<LocaleTag>();

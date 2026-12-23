@@ -709,7 +709,7 @@ public static class CldrPluralRules
    }
 
    private static bool IsWholeNumber(in PluralOperands op)
-      => op.VisibleFractionDigitsWithoutTrailingZeros == 0;
+      => op.VisibleFractionDigitCountWithoutTrailingZeros == 0;
 
    private static ReadOnlySpan<char> ExtractNormalizedLanguage(
       ReadOnlySpan<char> locale,
@@ -729,7 +729,8 @@ public static class CldrPluralRules
          && (trimmed[1] is 't' or 'T')
          && (trimmed[2] is '-' or '_')
          && (trimmed[3] is 'p' or 'P')
-         && (trimmed[4] is 't' or 'T'))
+         && (trimmed[4] is 't' or 'T')
+         && (trimmed.Length == 5 || trimmed[5] is '-' or '_'))
       {
          isPtPt = true;
       }

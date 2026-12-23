@@ -14,6 +14,11 @@ public static class JsonCatalogParser
    /// <summary>Parses a UTF-8 JSON message catalog span into a dictionary of key to <see cref="CatalogEntryRecord"/>.</summary>
    public static IReadOnlyDictionary<string, CatalogEntryRecord> Parse(ReadOnlySpan<byte> utf8Json)
    {
+      if (utf8Json.Length >= 3 && utf8Json[0] == 0xEF && utf8Json[1] == 0xBB && utf8Json[2] == 0xBF)
+      {
+         utf8Json = utf8Json[3..];
+      }
+
       var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions
       {
          AllowTrailingCommas = true,
@@ -108,7 +113,6 @@ public static class JsonCatalogParser
    private static bool IsStructuredEntryObject(ref Utf8JsonReader reader)
    {
       var hasValueOrPlural = false;
-      var hasOnlyMetadataProps = true;
       var startDepth = reader.CurrentDepth;
 
       while (reader.Read())
@@ -122,30 +126,75 @@ public static class JsonCatalogParser
          {
             var prop = reader.GetString();
 
-            if (string.Equals(prop, "value", StringComparison.Ordinal) || string.Equals(prop, "plural", StringComparison.Ordinal))
-            {
-               hasValueOrPlural = true;
-            }
-            else if (!string.Equals(prop, "description", StringComparison.Ordinal)
-               && !string.Equals(prop, "params", StringComparison.Ordinal)
-               && !string.Equals(prop, "context", StringComparison.Ordinal))
-            {
-               hasOnlyMetadataProps = false;
-            }
-
             if (!reader.Read())
             {
                return false;
             }
 
-            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            if (string.Equals(prop, "value", StringComparison.Ordinal))
             {
-               reader.Skip();
+               if (reader.TokenType != JsonTokenType.String)
+               {
+                  return false;
+               }
+
+               hasValueOrPlural = true;
+            }
+            else if (string.Equals(prop, "plural", StringComparison.Ordinal))
+            {
+               if (reader.TokenType != JsonTokenType.StartObject || !IsFlatStringObject(ref reader))
+               {
+                  return false;
+               }
+
+               hasValueOrPlural = true;
+            }
+            else if (string.Equals(prop, "description", StringComparison.Ordinal)
+               || string.Equals(prop, "context", StringComparison.Ordinal))
+            {
+               if (reader.TokenType != JsonTokenType.String)
+               {
+                  return false;
+               }
+            }
+            else if (string.Equals(prop, "params", StringComparison.Ordinal))
+            {
+               if (reader.TokenType != JsonTokenType.StartObject || !IsFlatStringObject(ref reader))
+               {
+                  return false;
+               }
+            }
+            else
+            {
+               return false;
             }
          }
       }
 
-      return hasValueOrPlural && hasOnlyMetadataProps;
+      return hasValueOrPlural;
+   }
+
+   private static bool IsFlatStringObject(ref Utf8JsonReader reader)
+   {
+      while (reader.Read())
+      {
+         if (reader.TokenType == JsonTokenType.EndObject)
+         {
+            return true;
+         }
+
+         if (reader.TokenType != JsonTokenType.PropertyName)
+         {
+            return false;
+         }
+
+         if (!reader.Read() || reader.TokenType != JsonTokenType.String)
+         {
+            return false;
+         }
+      }
+
+      return false;
    }
 
    private static CatalogEntryRecord ReadStructuredEntry(ref Utf8JsonReader reader, string fullKey)

@@ -203,9 +203,22 @@ public sealed class DefaultLocalizationFormatter : ILocalizationFormatter, ILoca
 
       if (!string.IsNullOrEmpty(message.DefaultText))
       {
-         return args.IsEmpty
-            ? message.DefaultText
-            : RuntimeMessageFormatter.FormatToString(message.DefaultText.AsSpan(), locale, args, escapeMode, _options.MaxOutputLength);
+         var effectiveEscape = escapeMode == TextEscapeMode.None ? _options.EscapeMode : escapeMode;
+
+         if (args.IsEmpty
+            && effectiveEscape == TextEscapeMode.None
+            && message.DefaultText.Length <= _options.MaxOutputLength
+            && message.DefaultText.AsSpan().IndexOfAny('{', '}') < 0)
+         {
+            return message.DefaultText;
+         }
+
+         return RuntimeMessageFormatter.FormatToString(
+            message.DefaultText.AsSpan(),
+            locale,
+            args,
+            effectiveEscape,
+            _options.MaxOutputLength);
       }
 
       return ApplyMissingKeyBehavior(message.Key.Value);
@@ -336,22 +349,14 @@ public sealed class DefaultLocalizationFormatter : ILocalizationFormatter, ILoca
 
          if (_overrideProvider is not null && _overrideProvider.TryGetOverride(defaultTag, key, scopeId, out var overrideTemplate))
          {
-            RuntimeMessageFormatter.Format(overrideTemplate.AsSpan(), defaultTag, arguments, temp, escapeMode, _options.MaxOutputLength);
+            RuntimeMessageFormatter.Format(overrideTemplate.AsSpan(), defaultTag, arguments, temp, TextEscapeMode.None, _options.MaxOutputLength);
             resolved = true;
          }
          else if (_registry.TryFindCatalogForKey(key, out var catalog) && catalog is not null)
          {
-            if (escapeMode == TextEscapeMode.None)
-            {
-               resolved = arguments.IsEmpty
-                  ? catalog.TryFormat(defaultTag, key, temp)
-                  : catalog.TryFormat(defaultTag, key, arguments, temp);
-            }
-            else if (catalog.TryGetRawTemplate(defaultTag, key, out var raw))
-            {
-               RuntimeMessageFormatter.Format(raw.AsSpan(), defaultTag, arguments, temp, escapeMode, _options.MaxOutputLength);
-               resolved = true;
-            }
+            resolved = arguments.IsEmpty
+               ? catalog.TryFormat(defaultTag, key, temp)
+               : catalog.TryFormat(defaultTag, key, arguments, temp);
          }
 
          if (!resolved)
@@ -361,12 +366,35 @@ public sealed class DefaultLocalizationFormatter : ILocalizationFormatter, ILoca
          }
 
          _metrics?.RecordLookupHit();
-         PseudoLocalizer.WritePseudoLocalized(
-            writer,
-            temp.WrittenSpan,
-            rightToLeft: PseudoLocalizer.IsMirroredPseudoLocale(pseudoLocale),
-            preservePlaceholders: false);
-         return true;
+         var isRtl = PseudoLocalizer.IsMirroredPseudoLocale(pseudoLocale);
+
+         if (escapeMode == TextEscapeMode.None)
+         {
+            PseudoLocalizer.WritePseudoLocalized(
+               writer,
+               temp.WrittenSpan,
+               rightToLeft: isRtl,
+               preservePlaceholders: false);
+            return true;
+         }
+
+         var pseudoBuffer = CharBufferWriterPool.Rent();
+
+         try
+         {
+            PseudoLocalizer.WritePseudoLocalized(
+               pseudoBuffer,
+               temp.WrittenSpan,
+               rightToLeft: isRtl,
+               preservePlaceholders: false);
+
+            LocalizationBufferWriter.WriteText(writer, pseudoBuffer.WrittenSpan, escapeMode);
+            return true;
+         }
+         finally
+         {
+            CharBufferWriterPool.Return(pseudoBuffer);
+         }
       }
       finally
       {

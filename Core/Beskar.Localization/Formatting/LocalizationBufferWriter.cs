@@ -645,6 +645,7 @@ public static class LocalizationBufferWriter
       var byteCount = Encoding.UTF8.GetBytes(value, owner.Span);
       Span<char> hex = stackalloc char[3];
       hex[0] = '%';
+      var segmentStart = 0;
 
       for (var i = 0; i < byteCount; i++)
       {
@@ -652,16 +653,39 @@ public static class LocalizationBufferWriter
 
          if (IsUnreservedUriByte(b))
          {
-            var dest = writer.GetSpan(1);
-            dest[0] = (char)b;
-            writer.Advance(1);
+            continue;
          }
-         else
+
+         if (i > segmentStart)
          {
-            hex[1] = GetHexUpper(b >> 4);
-            hex[2] = GetHexUpper(b & 0xF);
-            WriteLiteral(writer, hex);
+            var runLen = i - segmentStart;
+            var dest = writer.GetSpan(runLen);
+
+            for (var k = 0; k < runLen; k++)
+            {
+               dest[k] = (char)owner.Span[segmentStart + k];
+            }
+
+            writer.Advance(runLen);
          }
+
+         hex[1] = GetHexUpper(b >> 4);
+         hex[2] = GetHexUpper(b & 0xF);
+         WriteLiteral(writer, hex);
+         segmentStart = i + 1;
+      }
+
+      if (segmentStart < byteCount)
+      {
+         var runLen = byteCount - segmentStart;
+         var dest = writer.GetSpan(runLen);
+
+         for (var k = 0; k < runLen; k++)
+         {
+            dest[k] = (char)owner.Span[segmentStart + k];
+         }
+
+         writer.Advance(runLen);
       }
    }
 
@@ -669,6 +693,7 @@ public static class LocalizationBufferWriter
    {
       Span<byte> hex = stackalloc byte[3];
       hex[0] = (byte)'%';
+      var segmentStart = 0;
 
       for (var i = 0; i < value.Length; i++)
       {
@@ -676,16 +701,23 @@ public static class LocalizationBufferWriter
 
          if (IsUnreservedUriByte(b))
          {
-            var dest = writer.GetSpan(1);
-            dest[0] = b;
-            writer.Advance(1);
+            continue;
          }
-         else
+
+         if (i > segmentStart)
          {
-            hex[1] = (byte)GetHexUpper(b >> 4);
-            hex[2] = (byte)GetHexUpper(b & 0xF);
-            WriteLiteralUtf8(writer, hex);
+            WriteLiteralUtf8(writer, value[segmentStart..i]);
          }
+
+         hex[1] = (byte)GetHexUpper(b >> 4);
+         hex[2] = (byte)GetHexUpper(b & 0xF);
+         WriteLiteralUtf8(writer, hex);
+         segmentStart = i + 1;
+      }
+
+      if (segmentStart < value.Length)
+      {
+         WriteLiteralUtf8(writer, value[segmentStart..]);
       }
    }
 

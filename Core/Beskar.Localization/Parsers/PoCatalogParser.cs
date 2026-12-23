@@ -128,21 +128,38 @@ public static class PoCatalogParser
             continue;
          }
 
-         if (line.StartsWith("msgctxt", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgctxt"))
          {
+            if (msgId is not null && (msgStr is not null || msgStrPlurals is not null))
+            {
+               FlushEntry(
+                  entries,
+                  locale,
+                  ref headerLanguage,
+                  ref msgCtxt,
+                  ref msgId,
+                  ref msgIdPlural,
+                  ref msgStr,
+                  ref msgStrPlurals,
+                  ref commentBuilder,
+                  ref isFuzzy,
+                  ref activeField,
+                  ref activePluralIndex);
+            }
+
             activeField = ActiveField.MsgCtxt;
             msgCtxt = UnescapePoString(line[7..].Trim());
             continue;
          }
 
-         if (line.StartsWith("msgid_plural", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgid_plural"))
          {
             activeField = ActiveField.MsgIdPlural;
             msgIdPlural = UnescapePoString(line[12..].Trim());
             continue;
          }
 
-         if (line.StartsWith("msgid", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgid"))
          {
             if (msgId is not null && (msgStr is not null || msgStrPlurals is not null))
             {
@@ -182,7 +199,7 @@ public static class PoCatalogParser
             continue;
          }
 
-         if (line.StartsWith("msgstr", StringComparison.Ordinal))
+         if (IsPoDirective(line, "msgstr"))
          {
             activeField = ActiveField.MsgStr;
             msgStr = UnescapePoString(line[6..].Trim());
@@ -239,11 +256,21 @@ public static class PoCatalogParser
             {
                var mappedPlurals = new Dictionary<PluralCategory, string>();
                var totalForms = msgStrPlurals.Count;
+               var slots = new int[totalForms];
+               var slotIndex = 0;
 
-               foreach (var pair in msgStrPlurals.OrderBy(static p => p.Key))
+               foreach (var slotKey in msgStrPlurals.Keys)
                {
-                  var category = CldrPluralRules.MapGettextPluralIndex(effectiveLocale, pair.Key, totalForms);
-                  mappedPlurals[category] = pair.Value;
+                  slots[slotIndex++] = slotKey;
+               }
+
+               Array.Sort(slots);
+
+               for (var s = 0; s < slots.Length; s++)
+               {
+                  var slotKey = slots[s];
+                  var category = CldrPluralRules.MapGettextPluralIndex(effectiveLocale, slotKey, totalForms);
+                  mappedPlurals[category] = msgStrPlurals[slotKey];
                }
 
                var icuTemplate = BuildIcuPlural(mappedPlurals);
@@ -374,6 +401,11 @@ public static class PoCatalogParser
 
       return sb.ToString();
    }
+
+   private static bool IsPoDirective(ReadOnlySpan<char> line, ReadOnlySpan<char> keyword)
+      => line.StartsWith(keyword, StringComparison.Ordinal)
+         && line.Length > keyword.Length
+         && (char.IsWhiteSpace(line[keyword.Length]) || line[keyword.Length] == '"');
 
    private enum ActiveField : byte
    {

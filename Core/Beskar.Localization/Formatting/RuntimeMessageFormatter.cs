@@ -45,6 +45,8 @@ public static class RuntimeMessageFormatter
          escapeMode,
          hasPluralNumber: false,
          pluralNumber: 0,
+         pluralNumberIsInt64: false,
+         pluralInt64: 0,
          pluralNumberIsDecimal: false,
          pluralDecimal: 0m,
          depth: 0,
@@ -115,6 +117,8 @@ public static class RuntimeMessageFormatter
       TextEscapeMode escapeMode,
       bool hasPluralNumber,
       double pluralNumber,
+      bool pluralNumberIsInt64,
+      long pluralInt64,
       bool pluralNumberIsDecimal,
       decimal pluralDecimal,
       int depth,
@@ -181,21 +185,22 @@ public static class RuntimeMessageFormatter
          {
             if (pluralNumberIsDecimal)
             {
-               var format = pluralDecimal == Math.Truncate(pluralDecimal) && ((decimal.GetBits(pluralDecimal)[3] >> 16) & 0xFF) == 0
+               var format = pluralDecimal.Scale == 0
                   ? "N0".AsSpan()
                   : "G".AsSpan();
-               LocalizationBufferWriter.WriteFormattable(writer, pluralDecimal, format, culture, escapeMode);
-               remainingBudget = Math.Max(0, remainingBudget - 16);
+               WriteBoundedFormattable(writer, pluralDecimal, format, culture, escapeMode, ref remainingBudget);
             }
-            else if (Math.Truncate(pluralNumber) == pluralNumber && pluralNumber is >= long.MinValue and <= long.MaxValue)
+            else if (pluralNumberIsInt64)
             {
-               LocalizationBufferWriter.WriteFormattable(writer, (long)pluralNumber, "N0", culture, escapeMode);
-               remainingBudget = Math.Max(0, remainingBudget - 16);
+               WriteBoundedFormattable(writer, pluralInt64, "N0", culture, escapeMode, ref remainingBudget);
+            }
+            else if (double.IsFinite(pluralNumber) && Math.Truncate(pluralNumber) == pluralNumber && pluralNumber is >= -9223372036854774784.0 and <= 9223372036854774784.0)
+            {
+               WriteBoundedFormattable(writer, (long)pluralNumber, "N0", culture, escapeMode, ref remainingBudget);
             }
             else
             {
-               LocalizationBufferWriter.WriteFormattable(writer, pluralNumber, "G", culture, escapeMode);
-               remainingBudget = Math.Max(0, remainingBudget - 16);
+               WriteBoundedFormattable(writer, pluralNumber, "G", culture, escapeMode, ref remainingBudget);
             }
 
             i++;
@@ -220,7 +225,21 @@ public static class RuntimeMessageFormatter
             }
 
             var expression = template.Slice(i + 1, closeIndex - i - 1);
-            EvaluateExpression(expression, locale, culture, arguments, writer, escapeMode, depth + 1, ref remainingBudget);
+            EvaluateExpression(
+               expression,
+               locale,
+               culture,
+               arguments,
+               writer,
+               escapeMode,
+               hasPluralNumber,
+               pluralNumber,
+               pluralNumberIsInt64,
+               pluralInt64,
+               pluralNumberIsDecimal,
+               pluralDecimal,
+               depth + 1,
+               ref remainingBudget);
             i = closeIndex + 1;
             continue;
          }
@@ -251,6 +270,12 @@ public static class RuntimeMessageFormatter
       ReadOnlySpan<LocalizationArgument> arguments,
       IBufferWriter<char> writer,
       TextEscapeMode escapeMode,
+      bool hasPluralNumber,
+      double pluralNumber,
+      bool pluralNumberIsInt64,
+      long pluralInt64,
+      bool pluralNumberIsDecimal,
+      decimal pluralDecimal,
       int depth,
       ref int remainingBudget)
    {
@@ -287,7 +312,22 @@ public static class RuntimeMessageFormatter
 
       if (kindToken.Equals("select", StringComparison.OrdinalIgnoreCase))
       {
-         EvaluateSelect(argName, rest, locale, culture, arguments, writer, escapeMode, depth, ref remainingBudget);
+         EvaluateSelect(
+            argName,
+            rest,
+            locale,
+            culture,
+            arguments,
+            writer,
+            escapeMode,
+            hasPluralNumber,
+            pluralNumber,
+            pluralNumberIsInt64,
+            pluralInt64,
+            pluralNumberIsDecimal,
+            pluralDecimal,
+            depth,
+            ref remainingBudget);
          return;
       }
 
@@ -379,12 +419,20 @@ public static class RuntimeMessageFormatter
 
       var hasArg = TryFindArgument(arguments, argName, out var argument);
       double rawNumber = 0;
+      var isInt64 = false;
+      long rawInt64 = 0;
       var isDecimal = false;
       decimal rawDecimal = 0m;
 
       if (hasArg)
       {
-         if (argument.Kind == PlaceholderTypeKind.Decimal)
+         if (argument.Kind is PlaceholderTypeKind.Int32 or PlaceholderTypeKind.Int64)
+         {
+            isInt64 = true;
+            rawInt64 = argument.Int64Value;
+            rawNumber = rawInt64;
+         }
+         else if (argument.Kind == PlaceholderTypeKind.Decimal)
          {
             isDecimal = true;
             rawDecimal = argument.DecimalValue;
@@ -397,6 +445,7 @@ public static class RuntimeMessageFormatter
       }
 
       var adjustedNumber = rawNumber - offset;
+      var adjustedInt64 = isInt64 ? unchecked(rawInt64 - offset) : 0L;
       var adjustedDecimal = rawDecimal - offset;
 
       PluralOperands operands;
@@ -408,6 +457,10 @@ public static class RuntimeMessageFormatter
       else if (offset == 0 && argument.TryGetPluralOperands(out var directOperands))
       {
          operands = directOperands;
+      }
+      else if (isInt64)
+      {
+         operands = PluralOperands.FromInt64(adjustedInt64);
       }
       else if (isDecimal)
       {
@@ -474,8 +527,22 @@ public static class RuntimeMessageFormatter
 
          if (branchKey.Length > 1 && branchKey[0] == '=')
          {
-            if (double.TryParse(branchKey[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out var exactVal)
-               && exactVal == rawNumber)
+            var matchedExact = false;
+
+            if (isInt64 && long.TryParse(branchKey[1..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exactLong))
+            {
+               matchedExact = exactLong == rawInt64;
+            }
+            else if (isDecimal && decimal.TryParse(branchKey[1..], NumberStyles.Number, CultureInfo.InvariantCulture, out var exactDec))
+            {
+               matchedExact = exactDec == rawDecimal;
+            }
+            else if (double.TryParse(branchKey[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out var exactVal))
+            {
+               matchedExact = exactVal == rawNumber;
+            }
+
+            if (matchedExact)
             {
                exactMatch = branchContent;
                hasExactMatch = true;
@@ -522,6 +589,8 @@ public static class RuntimeMessageFormatter
          escapeMode,
          hasPluralNumber: true,
          pluralNumber: adjustedNumber,
+         pluralNumberIsInt64: isInt64,
+         pluralInt64: adjustedInt64,
          pluralNumberIsDecimal: isDecimal,
          pluralDecimal: adjustedDecimal,
          depth: depth,
@@ -536,6 +605,12 @@ public static class RuntimeMessageFormatter
       ReadOnlySpan<LocalizationArgument> arguments,
       IBufferWriter<char> writer,
       TextEscapeMode escapeMode,
+      bool hasPluralNumber,
+      double pluralNumber,
+      bool pluralNumberIsInt64,
+      long pluralInt64,
+      bool pluralNumberIsDecimal,
+      decimal pluralDecimal,
       int depth,
       ref int remainingBudget)
    {
@@ -623,12 +698,52 @@ public static class RuntimeMessageFormatter
             arguments,
             writer,
             escapeMode,
-            hasPluralNumber: false,
-            pluralNumber: 0,
-            pluralNumberIsDecimal: false,
-            pluralDecimal: 0m,
+            hasPluralNumber: hasPluralNumber,
+            pluralNumber: pluralNumber,
+            pluralNumberIsInt64: pluralNumberIsInt64,
+            pluralInt64: pluralInt64,
+            pluralNumberIsDecimal: pluralNumberIsDecimal,
+            pluralDecimal: pluralDecimal,
             depth: depth,
             ref remainingBudget);
+      }
+   }
+
+   private static void WriteBoundedFormattable<T>(
+      IBufferWriter<char> writer,
+      T value,
+      ReadOnlySpan<char> format,
+      CultureInfo culture,
+      TextEscapeMode escapeMode,
+      ref int remainingBudget)
+      where T : ISpanFormattable
+   {
+      if (remainingBudget <= 0)
+      {
+         return;
+      }
+
+      if (escapeMode == TextEscapeMode.None)
+      {
+         Span<char> scratch = stackalloc char[128];
+
+         if (value.TryFormat(scratch, out var written, format, culture))
+         {
+            WriteBoundedLiteral(writer, scratch[..written], ref remainingBudget);
+            return;
+         }
+      }
+
+      var temp = CharBufferWriterPool.Rent();
+
+      try
+      {
+         LocalizationBufferWriter.WriteFormattable(temp, value, format, culture, escapeMode);
+         WriteBoundedLiteral(writer, temp.WrittenSpan, ref remainingBudget);
+      }
+      finally
+      {
+         CharBufferWriterPool.Return(temp);
       }
    }
 
@@ -645,22 +760,23 @@ public static class RuntimeMessageFormatter
          return;
       }
 
-      if (argument.Kind == PlaceholderTypeKind.String)
+      if (argument.Kind == PlaceholderTypeKind.String && escapeMode == TextEscapeMode.None)
       {
-         var str = argument.StringValue.AsSpan();
-
-         if (str.Length > remainingBudget)
-         {
-            str = str[..remainingBudget];
-         }
-
-         LocalizationBufferWriter.WriteText(writer, str, escapeMode);
-         remainingBudget = Math.Max(0, remainingBudget - str.Length);
+         WriteBoundedLiteral(writer, argument.StringValue.AsSpan(), ref remainingBudget);
          return;
       }
 
-      LocalizationBufferWriter.WriteArgument(writer, argument, format, culture, escapeMode);
-      remainingBudget = Math.Max(0, remainingBudget - 16);
+      var temp = CharBufferWriterPool.Rent();
+
+      try
+      {
+         LocalizationBufferWriter.WriteArgument(temp, argument, format, culture, escapeMode);
+         WriteBoundedLiteral(writer, temp.WrittenSpan, ref remainingBudget);
+      }
+      finally
+      {
+         CharBufferWriterPool.Return(temp);
+      }
    }
 
    private static void WriteBoundedLiteral(IBufferWriter<char> writer, ReadOnlySpan<char> literal, ref int remainingBudget)

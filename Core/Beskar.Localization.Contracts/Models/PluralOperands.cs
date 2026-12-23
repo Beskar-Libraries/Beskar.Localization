@@ -64,10 +64,19 @@ public readonly record struct PluralOperands(
 
       Span<char> buffer = stackalloc char[48];
 
-      if (value.TryFormat(buffer, out var written, "G15", CultureInfo.InvariantCulture)
-         && TryParse(buffer[..written], out var operands))
+      if (value.TryFormat(buffer, out var written, "G15", CultureInfo.InvariantCulture))
       {
-         return operands;
+         var formatted = buffer[..written];
+
+         if (TryParse(formatted, out var operands))
+         {
+            return operands;
+         }
+
+         if (TryParseNegativeScientific(formatted, Math.Abs(value), out operands))
+         {
+            return operands;
+         }
       }
 
       var abs = Math.Abs(value);
@@ -213,10 +222,12 @@ public readonly record struct PluralOperands(
 
       var w = trimmedFrac.Length;
       ulong t = 0;
+      var tScale = 0;
 
       if (w > 0)
       {
          var tSlice = w > 18 ? trimmedFrac[..18] : trimmedFrac;
+         tScale = tSlice.Length;
 
          if (!ulong.TryParse(tSlice, NumberStyles.None, CultureInfo.InvariantCulture, out t))
          {
@@ -226,12 +237,64 @@ public readonly record struct PluralOperands(
 
       double absValue = intDigits;
 
-      if (w > 0)
+      if (tScale > 0)
       {
-         absValue += t / Math.Pow(10.0, w);
+         absValue += t / Math.Pow(10.0, tScale);
       }
 
       operands = new PluralOperands(absValue, intDigits, v, w, f, t, compactExponent);
+      return true;
+   }
+
+   private static bool TryParseNegativeScientific(ReadOnlySpan<char> formatted, double absValue, out PluralOperands operands)
+   {
+      var span = formatted;
+
+      if (!span.IsEmpty && span[0] is '+' or '-')
+      {
+         span = span[1..];
+      }
+
+      var expIndex = span.IndexOfAny('e', 'E');
+
+      if (expIndex <= 0
+         || !int.TryParse(span[(expIndex + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent)
+         || exponent >= 0)
+      {
+         operands = default;
+         return false;
+      }
+
+      var mantissa = span[..expIndex];
+      var shift = -exponent;
+
+      if (shift <= 32)
+      {
+         Span<char> expanded = stackalloc char[64];
+         var pos = 0;
+         expanded[pos++] = '0';
+         expanded[pos++] = '.';
+
+         for (var z = 1; z < shift && pos < expanded.Length; z++)
+         {
+            expanded[pos++] = '0';
+         }
+
+         for (var m = 0; m < mantissa.Length && pos < expanded.Length; m++)
+         {
+            if (mantissa[m] != '.')
+            {
+               expanded[pos++] = mantissa[m];
+            }
+         }
+
+         if (TryParse(expanded[..pos], out operands))
+         {
+            return true;
+         }
+      }
+
+      operands = new PluralOperands(absValue, 0, shift, shift, 1, 1, 0);
       return true;
    }
 

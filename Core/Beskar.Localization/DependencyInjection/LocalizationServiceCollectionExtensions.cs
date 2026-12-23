@@ -19,10 +19,28 @@ public static class LocalizationServiceCollectionExtensions
       {
          ArgumentNullException.ThrowIfNull(services);
 
-         var options = new LocalizationFormattingOptions();
-         configureOptions?.Invoke(options);
+         LocalizationFormattingOptions? existingOptions = null;
 
-         services.Replace(ServiceDescriptor.Singleton(options));
+         for (var i = services.Count - 1; i >= 0; i--)
+         {
+            if (services[i].ServiceType == typeof(LocalizationFormattingOptions)
+               && services[i].ImplementationInstance is LocalizationFormattingOptions registered)
+            {
+               existingOptions = registered;
+               break;
+            }
+         }
+
+         if (existingOptions is not null)
+         {
+            configureOptions?.Invoke(existingOptions);
+         }
+         else
+         {
+            var options = new LocalizationFormattingOptions();
+            configureOptions?.Invoke(options);
+            services.TryAddSingleton(options);
+         }
          services.TryAddSingleton<LocalizationMetrics>();
          services.TryAddSingleton<ILocalizationContextAccessor, AmbientLocalizationContextAccessor>();
 

@@ -62,20 +62,23 @@ public static class AcceptLanguageNegotiator
          return false;
       }
 
+      for (var i = 0; i < headerValueUtf8.Length; i++)
+      {
+         var b = headerValueUtf8[i];
+
+         if (b is (byte)'\r' or (byte)'\n' or 0 or > 0x7E || (b < (byte)' ' && b != (byte)'\t'))
+         {
+            matched = default;
+            return false;
+         }
+      }
+
       var len = Math.Min(headerValueUtf8.Length, MaxHeaderLength);
       Span<char> charBuffer = stackalloc char[len];
 
       for (var i = 0; i < len; i++)
       {
-         var b = headerValueUtf8[i];
-
-         if (b is (byte)'\r' or (byte)'\n' or 0 or > 0x7E)
-         {
-            matched = default;
-            return false;
-         }
-
-         charBuffer[i] = (char)b;
+         charBuffer[i] = (char)headerValueUtf8[i];
       }
 
       return TryNegotiate(charBuffer, supportedLocales, out matched, aliases, customFallbacks);
@@ -231,14 +234,28 @@ public static class AcceptLanguageNegotiator
 
          if (TryResolveNormalizedIndex(normalized, supportedLocales, out var idx, out var specificity, aliases, customFallbacks))
          {
-            UpdateCandidate(
-               idx,
-               (short)qualityMilli,
-               specificity,
-               rangeIndex,
-               bestQuality,
-               bestSpecificity,
-               bestOrder);
+            if (specificity == SpecificityPrefixExtension)
+            {
+               UpdatePrefixExtensionCandidates(
+                  normalized,
+                  supportedLocales,
+                  (short)qualityMilli,
+                  rangeIndex,
+                  bestQuality,
+                  bestSpecificity,
+                  bestOrder);
+            }
+            else
+            {
+               UpdateCandidate(
+                  idx,
+                  (short)qualityMilli,
+                  specificity,
+                  rangeIndex,
+                  bestQuality,
+                  bestSpecificity,
+                  bestOrder);
+            }
          }
       }
 
@@ -516,6 +533,44 @@ public static class AcceptLanguageNegotiator
       }
 
       return false;
+   }
+
+   private static void UpdatePrefixExtensionCandidates(
+      ReadOnlySpan<char> normalizedTag,
+      ReadOnlySpan<LocaleTag> supportedLocales,
+      short qualityMilli,
+      int order,
+      Span<short> bestQuality,
+      Span<byte> bestSpecificity,
+      Span<int> bestOrder)
+   {
+      var current = normalizedTag;
+      var steps = 0;
+
+      while (!current.IsEmpty && steps++ < MaxSubtagSteps)
+      {
+         var matchedAny = false;
+
+         for (var i = 0; i < supportedLocales.Length; i++)
+         {
+            var sup = supportedLocales[i].Normalized.AsSpan();
+
+            if (sup.Length > current.Length
+               && sup[current.Length] == '-'
+               && sup[..current.Length].Equals(current, StringComparison.Ordinal))
+            {
+               UpdateCandidate(i, qualityMilli, SpecificityPrefixExtension, order, bestQuality, bestSpecificity, bestOrder);
+               matchedAny = true;
+            }
+         }
+
+         if (matchedAny)
+         {
+            return;
+         }
+
+         current = LocaleTagNormalizer.GetParent(current);
+      }
    }
 
    private static void UpdateCandidate(
