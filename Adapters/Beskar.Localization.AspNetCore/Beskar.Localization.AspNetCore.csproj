@@ -15,7 +15,6 @@
    <ItemGroup>
       <ProjectReference Include="..\..\Core\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
       <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" PrivateAssets="none" />
-      <ProjectReference Include="..\Beskar.Localization.Validation\Beskar.Localization.Validation.csproj" />
    </ItemGroup>
 
 </Project>

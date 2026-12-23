@@ -9,7 +9,6 @@
    <ItemGroup>
       <ProjectReference Include="..\..\Core\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
       <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" />
-      <ProjectReference Include="..\..\Adapters\Beskar.Localization.Validation\Beskar.Localization.Validation.csproj" />
       <ProjectReference Include="..\..\Adapters\Beskar.Localization.Pipelines\Beskar.Localization.Pipelines.csproj" />
       <ProjectReference Include="..\..\Adapters\Beskar.Localization.Audit\Beskar.Localization.Audit.csproj" />
       <ProjectReference Include="..\..\Adapters\Beskar.Localization.Pages\Beskar.Localization.Pages.csproj" />

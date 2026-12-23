@@ -1,6 +1,6 @@
 # Beskar.Localization
 
-Compile-time strongly-typed, zero-allocation `IBufferWriter`-backed localization engine for `.NET 11` featuring Roslyn JSON/PO catalog compilation, CLDR TR35 cardinal and ordinal plural rules, RFC 9110 `Accept-Language` span negotiation, ICU MessageFormat, and first-party adapters for Validation, `Beskar.Pipelines`, `Beskar.Audit`, `Beskar.Pages`, and ASP.NET Core.
+Compile-time strongly-typed, zero-allocation `IBufferWriter`-backed localization engine for `.NET 11` featuring Roslyn JSON/PO catalog compilation, CLDR TR35 cardinal and ordinal plural rules, RFC 9110 `Accept-Language` span negotiation, ICU MessageFormat, and first-party adapters for `Beskar.Pipelines`, `Beskar.Audit`, `Beskar.Pages`, and ASP.NET Core.
 
 ---
 

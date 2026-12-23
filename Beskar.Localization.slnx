@@ -22,7 +22,6 @@
       <Project Path="Generators/Beskar.Localization.Generator/Beskar.Localization.Generator.csproj" />
    </Folder>
    <Folder Name="/Adapters/">
-      <Project Path="Adapters/Beskar.Localization.Validation/Beskar.Localization.Validation.csproj" />
       <Project Path="Adapters/Beskar.Localization.Pipelines/Beskar.Localization.Pipelines.csproj" />
       <Project Path="Adapters/Beskar.Localization.Audit/Beskar.Localization.Audit.csproj" />
       <Project Path="Adapters/Beskar.Localization.Pages/Beskar.Localization.Pages.csproj" />

@@ -16,7 +16,7 @@
       <Authors>Marvin Drude</Authors>
       <Copyright>Copyright (c) Marvin Drude</Copyright>
       <PackageLicenseExpression>MIT</PackageLicenseExpression>
-      <PackageTags>Localization i18n CLDR Plural AcceptLanguage BCP47 SourceGenerator Roslyn IBufferWriter UTF8 Performance ZeroAllocation NativeAOT Validation Pipelines Audit Pages AspNetCore</PackageTags>
+      <PackageTags>Localization i18n CLDR Plural AcceptLanguage BCP47 SourceGenerator Roslyn IBufferWriter UTF8 Performance ZeroAllocation NativeAOT Pipelines Audit Pages AspNetCore</PackageTags>
       <PackageProjectUrl>https://github.com/Beskar-Libraries/Beskar.Localization</PackageProjectUrl>
       <PublishRepositoryUrl>true</PublishRepositoryUrl>
       <RepositoryUrl>https://github.com/Beskar-Libraries/Beskar.Localization</RepositoryUrl>
