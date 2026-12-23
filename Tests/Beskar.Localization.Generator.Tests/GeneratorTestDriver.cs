@@ -12,6 +12,8 @@ namespace Beskar.Localization.Generator.Tests;
 
 internal static class GeneratorTestDriver
 {
+   private static readonly MetadataReference[] BaseReferences = CollectMetadataReferences();
+
    public static CSharpCompilation CreateCompilation(
       string source,
       NullableContextOptions nullableOptions = NullableContextOptions.Enable,
@@ -37,7 +39,7 @@ internal static class GeneratorTestDriver
          }
       }
 
-      var references = CollectMetadataReferences();
+      var references = BaseReferences;
 
       if (additionalReferences is not null)
       {

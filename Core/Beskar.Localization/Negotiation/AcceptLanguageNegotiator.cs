@@ -669,11 +669,25 @@ public static class AcceptLanguageNegotiator
          return true;
       }
 
-      if (TryLookupPair(aliases, normalizedTag, out var explicitAlias)
-         && TryFindExact(explicitAlias.AsSpan(), supportedLocales, out index))
+      if (TryLookupPair(aliases, normalizedTag, out var explicitAlias))
       {
-         specificity = SpecificityAlias;
-         return true;
+         var aliasSpan = explicitAlias.AsSpan();
+
+         if (TryFindExact(aliasSpan, supportedLocales, out index))
+         {
+            specificity = SpecificityAlias;
+            return true;
+         }
+
+         if (TryResolveFallbackChain(aliasSpan, supportedLocales, out index, out specificity, aliases, customFallbacks))
+         {
+            return true;
+         }
+
+         if (TryResolveParentChain(aliasSpan, supportedLocales, out index, out specificity, aliases, customFallbacks))
+         {
+            return true;
+         }
       }
 
       var likelyAlias = LocaleTagNormalizer.GetLikelySubtagAlias(normalizedTag);
@@ -684,11 +698,57 @@ public static class AcceptLanguageNegotiator
          return true;
       }
 
-      var fallbackCursor = normalizedTag;
+      if (TryResolveFallbackChain(normalizedTag, supportedLocales, out index, out specificity, aliases, customFallbacks))
+      {
+         return true;
+      }
+
+      if (TryResolveParentChain(normalizedTag, supportedLocales, out index, out specificity, aliases, customFallbacks))
+      {
+         return true;
+      }
+
+      var current = normalizedTag;
+      var steps = 0;
+
+      while (!current.IsEmpty && steps++ < MaxSubtagSteps)
+      {
+         for (var i = 0; i < supportedLocales.Length; i++)
+         {
+            var sup = supportedLocales[i].Normalized.AsSpan();
+
+            if (sup.Length > current.Length
+               && sup[current.Length] == '-'
+               && sup[..current.Length].Equals(current, StringComparison.Ordinal))
+            {
+               index = i;
+               specificity = SpecificityPrefixExtension;
+               return true;
+            }
+         }
+
+         current = LocaleTagNormalizer.GetParent(current);
+      }
+
+      index = -1;
+      specificity = SpecificityNone;
+      return false;
+   }
+
+   private static bool TryResolveFallbackChain(
+      ReadOnlySpan<char> startTag,
+      ReadOnlySpan<LocaleTag> supportedLocales,
+      out int index,
+      out byte specificity,
+      ReadOnlySpan<KeyValuePair<string, string>> aliases,
+      ReadOnlySpan<KeyValuePair<string, string>> customFallbacks)
+   {
+      var fallbackCursor = startTag;
 
       for (var hop = 0; hop < MaxFallbackHops; hop++)
       {
-         if (!TryLookupPair(customFallbacks, fallbackCursor, out var nextFallback))
+         if (!TryLookupPair(customFallbacks, fallbackCursor, out var nextFallback)
+            && !TryLookupPair(aliases, fallbackCursor, out nextFallback))
          {
             break;
          }
@@ -704,7 +764,20 @@ public static class AcceptLanguageNegotiator
          fallbackCursor = nextSpan;
       }
 
-      var current = LocaleTagNormalizer.GetParent(normalizedTag);
+      index = -1;
+      specificity = SpecificityNone;
+      return false;
+   }
+
+   private static bool TryResolveParentChain(
+      ReadOnlySpan<char> startTag,
+      ReadOnlySpan<LocaleTag> supportedLocales,
+      out int index,
+      out byte specificity,
+      ReadOnlySpan<KeyValuePair<string, string>> aliases,
+      ReadOnlySpan<KeyValuePair<string, string>> customFallbacks)
+   {
+      var current = LocaleTagNormalizer.GetParent(startTag);
       var steps = 0;
 
       while (!current.IsEmpty && steps++ < MaxSubtagSteps)
@@ -735,28 +808,6 @@ public static class AcceptLanguageNegotiator
          {
             specificity = SpecificityCustomFallback;
             return true;
-         }
-
-         current = LocaleTagNormalizer.GetParent(current);
-      }
-
-      current = normalizedTag;
-      steps = 0;
-
-      while (!current.IsEmpty && steps++ < MaxSubtagSteps)
-      {
-         for (var i = 0; i < supportedLocales.Length; i++)
-         {
-            var sup = supportedLocales[i].Normalized.AsSpan();
-
-            if (sup.Length > current.Length
-               && sup[current.Length] == '-'
-               && sup[..current.Length].Equals(current, StringComparison.Ordinal))
-            {
-               index = i;
-               specificity = SpecificityPrefixExtension;
-               return true;
-            }
          }
 
          current = LocaleTagNormalizer.GetParent(current);
