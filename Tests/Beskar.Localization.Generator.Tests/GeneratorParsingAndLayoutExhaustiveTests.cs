@@ -137,9 +137,11 @@ public sealed class GeneratorParsingAndLayoutExhaustiveTests
    [Test]
    [Arguments("Billing/Messages", "Modules/Billing/Messages.en.json", "Modules/Billing/Messages.de.json")]
    [Arguments("Billing\\Messages", "Modules\\Billing\\Messages.en.json", "Modules\\Billing\\Messages.de.json")]
+   [Arguments("Billing/Messages", "Modules\\Billing/en\\LC_MESSAGES\\Messages.po", "Modules\\Billing/de\\LC_MESSAGES\\Messages.po")]
    [Arguments("Billing/Messages", "Modules/Billing/Messages/en.json", "Modules/Billing/Messages/de.json")]
    [Arguments("Billing/Messages", "Modules/Billing/en/Messages.json", "Modules/Billing/de/Messages.json")]
    [Arguments("Billing/Messages", "Modules/Billing/en/LC_MESSAGES/Messages.po", "Modules/Billing/de/LC_MESSAGES/Messages.po")]
+   [Arguments("RootCat", "/RootCat.en.json", "/RootCat.de.json")]
    [Arguments("My.Dotted.Base", "Locales/My.Dotted.Base.en.json", "Locales/My.Dotted.Base.de.json")]
    public async Task MatchesAllPathQualifiedAndDottedBaseNameLayouts(string baseName, string enPath, string dePath)
    {

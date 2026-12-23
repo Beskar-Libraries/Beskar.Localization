@@ -214,14 +214,16 @@ public sealed partial class LocalizationGenerator
       cancellationToken.ThrowIfCancellationRequested();
 
       var filePath = file.Path;
-      var fileName = Path.GetFileName(filePath);
-      var normalizedDir = NormalizePathSeparators(Path.GetDirectoryName(filePath) ?? string.Empty);
+      var normalizedPath = NormalizePathSeparators(filePath);
+      var fileName = GetLastPathSegment(normalizedPath);
+      var normalizedDir = GetParentDirectoryPath(normalizedPath);
       var parentDir = GetLastPathSegment(normalizedDir);
       var grandparentDir = GetParentDirectoryName(normalizedDir);
       var isPo = fileName.EndsWith(".po", StringComparison.OrdinalIgnoreCase);
       var format = isPo ? (byte)2 : (byte)1;
 
-      var stem = Path.GetFileNameWithoutExtension(fileName);
+      var extDot = fileName.LastIndexOf('.');
+      var stem = extDot > 0 ? fileName.Substring(0, extDot) : fileName;
       var lastDot = stem.LastIndexOf('.');
       var hasExplicitBasePrefix = lastDot > 0;
       string inferredBase;
