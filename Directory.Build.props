@@ -31,6 +31,7 @@
 
    <PropertyGroup>
       <IsPackable Condition="'$(IsPackable)' == ''">false</IsPackable>
+      <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
       <NoWarn>$(NoWarn);CS1591</NoWarn>
       <EnableSourceLink Condition="'$(ContinuousIntegrationBuild)' != 'true' and !Exists('$(MSBuildThisFileDirectory).git\logs\HEAD')">false</EnableSourceLink>
       <EnableSourceControlManagerQueries Condition="'$(ContinuousIntegrationBuild)' != 'true' and !Exists('$(MSBuildThisFileDirectory).git\logs\HEAD')">false</EnableSourceControlManagerQueries>
