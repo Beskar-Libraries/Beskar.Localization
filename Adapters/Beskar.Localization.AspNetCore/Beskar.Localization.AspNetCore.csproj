@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Localization.AspNetCore</Title>
+      <Description>ASP.NET Core middleware, RFC 9110 Accept-Language negotiation, cookie/query/header locale resolution, and UTF-8 RFC 9457 ProblemDetails streaming for Beskar.Localization.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <FrameworkReference Include="Microsoft.AspNetCore.App" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" PrivateAssets="none" />
+      <ProjectReference Include="..\Beskar.Localization.Validation\Beskar.Localization.Validation.csproj" />
+   </ItemGroup>
+
+</Project>

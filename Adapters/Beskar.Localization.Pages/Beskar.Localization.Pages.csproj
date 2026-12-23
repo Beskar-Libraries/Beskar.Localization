@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Localization.Pages</Title>
+      <Description>Static-site and SSR HTML localization adapter for Beskar.Pages featuring UTF-8 XSS-safe writers, hreflang SEO tags, RTL dir attributes, and localized route resolution.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" PrivateAssets="none" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Memory" />
+   </ItemGroup>
+
+</Project>

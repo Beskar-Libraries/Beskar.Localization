@@ -1,0 +1,42 @@
+<Solution>
+   <Folder Name="/Additional Files/">
+      <File Path=".editorconfig" />
+      <File Path=".gitattributes" />
+      <File Path=".gitignore" />
+      <File Path="CODE_OF_CONDUCT.md" />
+      <File Path="CodeStyle.md" />
+      <File Path="CONTRIBUTING.md" />
+      <File Path="Directory.Build.props" />
+      <File Path="Directory.Packages.props" />
+      <File Path="global.json" />
+      <File Path="LICENSE.md" />
+      <File Path="NuGet.Config" />
+      <File Path="README.md" />
+      <File Path="SECURITY.md" />
+   </Folder>
+   <Folder Name="/Core/">
+      <Project Path="Core/Beskar.Localization.Contracts/Beskar.Localization.Contracts.csproj" />
+      <Project Path="Core/Beskar.Localization/Beskar.Localization.csproj" />
+   </Folder>
+   <Folder Name="/Generators/">
+      <Project Path="Generators/Beskar.Localization.Generator/Beskar.Localization.Generator.csproj" />
+   </Folder>
+   <Folder Name="/Adapters/">
+      <Project Path="Adapters/Beskar.Localization.Validation/Beskar.Localization.Validation.csproj" />
+      <Project Path="Adapters/Beskar.Localization.Pipelines/Beskar.Localization.Pipelines.csproj" />
+      <Project Path="Adapters/Beskar.Localization.Audit/Beskar.Localization.Audit.csproj" />
+      <Project Path="Adapters/Beskar.Localization.Pages/Beskar.Localization.Pages.csproj" />
+      <Project Path="Adapters/Beskar.Localization.AspNetCore/Beskar.Localization.AspNetCore.csproj" />
+   </Folder>
+   <Folder Name="/Examples/">
+      <Project Path="Examples/Beskar.Localization.Example/Beskar.Localization.Example.csproj" />
+   </Folder>
+   <Folder Name="/Benchmarks/">
+      <Project Path="Benchmarks/Beskar.Localization.Benchmarks/Beskar.Localization.Benchmarks.csproj" />
+   </Folder>
+   <Folder Name="/Tests/">
+      <Project Path="Tests/Beskar.Localization.Tests/Beskar.Localization.Tests.csproj" />
+      <Project Path="Tests/Beskar.Localization.Generator.Tests/Beskar.Localization.Generator.Tests.csproj" />
+      <Project Path="Tests/Beskar.Localization.Adapters.Tests/Beskar.Localization.Adapters.Tests.csproj" />
+   </Folder>
+</Solution>

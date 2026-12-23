@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <OutputType>Exe</OutputType>
+      <IsTestProject>true</IsTestProject>
+      <IsPackable>false</IsPackable>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Localization.Validation\Beskar.Localization.Validation.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Localization.Pipelines\Beskar.Localization.Pipelines.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Localization.Audit\Beskar.Localization.Audit.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Localization.Pages\Beskar.Localization.Pages.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Localization.AspNetCore\Beskar.Localization.AspNetCore.csproj" />
+      <ProjectReference Include="..\..\Generators\Beskar.Localization.Generator\Beskar.Localization.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+      <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+      <PackageReference Include="TUnit" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <AdditionalFiles Include="Fixtures\Locales\**\*.json" />
+   </ItemGroup>
+
+</Project>

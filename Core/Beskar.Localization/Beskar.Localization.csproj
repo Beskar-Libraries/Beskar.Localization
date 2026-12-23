@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Localization</Title>
+      <Description>Compile-time strongly-typed, zero-allocation IBufferWriter-backed localization engine with CLDR plural rules, RFC 9110 Accept-Language span negotiation, ICU MessageFormat, JSON/PO parsers, and bundled Roslyn source generator.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
+      <ProjectReference Include="..\..\Generators\Beskar.Localization.Generator\Beskar.Localization.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Memory" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <InternalsVisibleTo Include="Beskar.Localization.Tests" />
+   </ItemGroup>
+
+   <PropertyGroup>
+      <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackAnalyzer</TargetsForTfmSpecificContentInPackage>
+   </PropertyGroup>
+
+   <Target Name="PackAnalyzer">
+      <PropertyGroup>
+         <_GeneratorAssemblyPath>$(MSBuildThisFileDirectory)..\..\Generators\Beskar.Localization.Generator\bin\$(Configuration)\netstandard2.0\Beskar.Localization.Generator.dll</_GeneratorAssemblyPath>
+      </PropertyGroup>
+      <Error Condition="!Exists('$(_GeneratorAssemblyPath)')" Text="Expected bundled source generator assembly was not found at '$(_GeneratorAssemblyPath)'. Build Beskar.Localization.Generator before packing." />
+      <ItemGroup>
+         <TfmSpecificPackageFile Include="$(_GeneratorAssemblyPath)" PackagePath="analyzers/dotnet/cs" />
+      </ItemGroup>
+   </Target>
+
+</Project>

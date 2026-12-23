@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Localization.Pipelines</Title>
+      <Description>Beskar.Pipelines adapter providing compile-time catalog-backed IPipelineLocalizer, localized PipelineError factories, and LanguageOptions synchronization.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Localization.Contracts\Beskar.Localization.Contracts.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Localization\Beskar.Localization.csproj" PrivateAssets="none" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Pipelines" />
+      <PackageReference Include="Beskar.Pipelines.Contracts" />
+   </ItemGroup>
+
+</Project>
